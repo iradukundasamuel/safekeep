@@ -17,6 +17,19 @@ async function api(url, method = 'GET', body, signal) {
   return r.headers.get('content-disposition') ? r.blob() : r.json();
 }
 
+// makes photos smaller before upload; other files are sent exactly as they are
+async function shrink(file) {
+  if (!['image/jpeg', 'image/webp'].includes(file.type)) return file;
+  try {
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(image.width, image.height)); // longest side 2000 pixels
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(done => canvas.toBlob(done, file.type, 0.8));
+    return blob && blob.type === file.type && blob.size < file.size ? new File([blob], file.name, { type: file.type }) : file;
+  } catch { return file; }
+}
+
 // a button that shows what it is doing; `start` returns the work to do, or nothing if the person cancels
 function Act({ run, start, busy, done, icon, children, ...props }) {
   const [on, setOn] = useState(false);
@@ -195,16 +208,17 @@ function Files({ me, run }) {
   };
   const close = () => { if (view.url) URL.revokeObjectURL(view.url); setView(null); };
   const upload = async e => {
-    const f = e.target.files[0]; e.target.value = '';
-    if (!f) return;
-    const data = new FormData(); data.append('file', f);
+    const original = e.target.files[0]; e.target.value = '';
+    if (!original) return;
     setUploading(true);
     const controller = cancel.current = new AbortController();
     let cancelled = false;
+    const f = await shrink(original);
+    const data = new FormData(); data.append('file', f);
     await run(async () => {
       try { await api('/files', 'POST', data, controller.signal); }
       catch (x) { if (x.name !== 'AbortError') throw x; cancelled = true; }
-    }, () => cancelled ? 'Upload cancelled' : `${f.name} uploaded successfully`);
+    }, () => cancelled ? 'Upload cancelled' : `${f.name} uploaded successfully` + (f.size < original.size ? ` (${size(original.size)} made ${size(f.size)})` : ''));
     setUploading(false);
   };
   const download = f => async () => {
