@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
+import '@fortawesome/fontawesome-free/css/solid.min.css';
+import '@fortawesome/fontawesome-free/css/brands.min.css';
 import './styles.css';
+
+const Icon = ({ name }) => <i className={`fa-solid fa-${name} fa-fw`} aria-hidden="true" />;
 
 const size = b => b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`;
 
@@ -48,7 +53,7 @@ function Contact({ phone }) {
     <h1>Contact us</h1>
     {phone ? <>
       <p>Questions about your account or an upgrade? Call or message us on <a href={'tel:' + phone.replace(/\s/g, '')}>{phone}</a>.</p>
-      <div className="actions"><a className="wa" href={whatsapp(phone)} target="_blank" rel="noreferrer">Text us on WhatsApp</a></div>
+      <div className="actions"><a className="wa" href={whatsapp(phone)} target="_blank" rel="noreferrer"><i className="fa-brands fa-whatsapp" aria-hidden="true" />Text us on WhatsApp</a></div>
     </> : <p>The contact number is not available right now.</p>}
   </div>;
 }
@@ -56,6 +61,7 @@ function Contact({ phone }) {
 function Auth({ done, joining }) {
   const [join, setJoin] = useState(joining), [error, setError] = useState('');
   const [busy, setBusy] = useState(false), [slow, setSlow] = useState(false);
+  const [show, setShow] = useState(false);
   // after 5 seconds, explain the wait: a sleeping server takes about a minute to start
   useEffect(() => {
     if (!busy) return setSlow(false);
@@ -72,20 +78,33 @@ function Auth({ done, joining }) {
     } catch (x) { setError(x.message); }
     setBusy(false);
   };
+  const pick = value => { setJoin(value); setError(''); };
+  const field = (label, icon, props, extra) => <label>{label}
+    <span className="field"><Icon name={icon} /><input {...props} />{extra}</span></label>;
   return <div className="auth">
     <h1>Your papers, kept safe.</h1>
     <form onSubmit={submit}>
-      {join && <label>Full names<input name="name" autoComplete="name" minLength="2" maxLength="100" required /></label>}
-      <label>Email<input name="email" type="email" required /></label>
-      <label>Password<input name="password" type="password" minLength={join ? 8 : 1} required /></label>
-      {join && <><label>Country<input name="country" required /></label>
-        <label>Phone number<input name="phone" type="tel" placeholder="+250 7XX XXX XXX" required /></label></>}
-      {error && <p className="error" role="alert">{error}</p>}
+      <div className="switch">
+        <button type="button" aria-pressed={!join} disabled={busy} onClick={() => pick(false)}>Sign in</button>
+        <button type="button" aria-pressed={join} disabled={busy} onClick={() => pick(true)}>Create account</button>
+      </div>
+      {join && field('Full names', 'user', { name: 'name', autoComplete: 'name', minLength: 2, maxLength: 100, required: true })}
+      {field('Email', 'envelope', { name: 'email', type: 'email', autoComplete: 'email', required: true })}
+      {field('Password', 'lock', { name: 'password', type: show ? 'text' : 'password', minLength: join ? 8 : 1,
+        autoComplete: join ? 'new-password' : 'current-password', required: true },
+        <button type="button" className="eye" aria-label={show ? 'Hide password' : 'Show password'} onClick={e => { e.preventDefault(); setShow(!show); }}>
+          <Icon name={show ? 'eye-slash' : 'eye'} /></button>)}
+      {join && <>
+        <small>Use at least 8 characters.</small>
+        <div className="pair">
+          {field('Country', 'globe', { name: 'country', autoComplete: 'country-name', required: true })}
+          {field('Phone number', 'phone', { name: 'phone', type: 'tel', autoComplete: 'tel', placeholder: '+250 7XX XXX XXX', required: true })}
+        </div></>}
+      {error && <p className="error" role="alert"><Icon name="circle-exclamation" /> {error}</p>}
       <button className="main" disabled={busy} aria-busy={busy}>
+        <Icon name={busy ? 'spinner fa-spin' : join ? 'user-plus' : 'right-to-bracket'} />{' '}
         {busy ? (join ? 'Creating account…' : 'Signing in…') : join ? 'Create account' : 'Sign in'}</button>
       {slow && <p role="status">The server is starting. This can take about a minute.</p>}
-      <button type="button" className="link" disabled={busy} onClick={() => setJoin(!join)}>
-        {join ? 'I already have an account' : 'Create an account'}</button>
     </form>
   </div>;
 }
@@ -174,6 +193,7 @@ function Files({ me, run }) {
   </>;
 }
 
+const ICONS = ['gauge', 'folder-open', 'users', 'circle-up', 'hard-drive', 'credit-card', 'phone', 'power-off'];
 const TABS = ['Overview', 'My documents', 'Users', 'Upgrade requests', 'Storage limits', 'Payments', 'Contact number', 'System'];
 
 const KEYS = { pesapal: ['consumer_key', 'consumer_secret'], mtn: ['subscription_key', 'api_user', 'api_key'], airtel: ['client_id', 'client_secret'] };
@@ -218,9 +238,9 @@ function Admin({ me, data, run, error, children }) {
   const total = data.users.reduce((n, u) => n + u.used, 0);
   return <div className="admin">
     <nav aria-label="Admin">
-      <strong>SafeKeep</strong>
-      {TABS.map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
-        {t}{t === 'Upgrade requests' && waiting.length > 0 && ` (${waiting.length})`}</button>)}
+      <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
+      {TABS.map((t, i) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+        <Icon name={ICONS[i]} /> {t}{t === 'Upgrade requests' && waiting.length > 0 && ` (${waiting.length})`}</button>)}
       <div>{children}</div>
     </nav>
     <main>
@@ -291,13 +311,13 @@ function App() {
     setError('');
     try { await fn(); await load(); } catch (x) { setError(x.message); }
   };
-  const theme = <button onClick={() => setDark(!dark)}>{dark ? 'Light mode' : 'Dark mode'}</button>;
+  const theme = <button onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} /> {dark ? 'Light mode' : 'Dark mode'}</button>;
   if (me?.role === 'admin' && admin) return <Admin me={me} data={admin} run={run} error={error}>
-    {theme}<button onClick={out}>Sign out</button>
+    {theme}<button onClick={out}><Icon name="right-from-bracket" /> Sign out</button>
   </Admin>;
   return <>
     <header>
-      <strong>SafeKeep</strong>
+      <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
       <button className="link" onClick={() => setPage('home')}>{me ? 'My space' : 'Home'}</button>
       <button className="link" onClick={() => setPage('contact')}>Contact us</button>
       {!me && <button onClick={() => start(false)}>Sign in</button>}
@@ -314,9 +334,9 @@ function App() {
     <footer>
       <div className="cols">
         <div className="brand">
-          <strong>SafeKeep</strong>
+          <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
           <p>Your IDs, certificates and contracts, stored in one safe place.</p>
-          {phone && <a className="wa" href={whatsapp(phone)} target="_blank" rel="noreferrer">Text us on WhatsApp</a>}
+          {phone && <a className="wa" href={whatsapp(phone)} target="_blank" rel="noreferrer"><i className="fa-brands fa-whatsapp" aria-hidden="true" />Text us on WhatsApp</a>}
         </div>
         <nav aria-label="Footer">
           <h4>Quick links</h4>

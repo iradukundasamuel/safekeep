@@ -79,3 +79,24 @@ footer nav button,footer h4~a{display:block;background:none;border:0;padding:4px
 footer nav button:hover,footer a:hover{color:#fff;text-decoration:underline}
 footer .legal{max-width:960px;margin:32px auto 0;padding-top:16px;border-top:1px solid #26365f;font-size:.9rem}
 @media(max-width:700px){footer .cols{grid-template-columns:1fr}}
+
+.auth{max-width:460px}
+.auth form{border-top:4px solid var(--accent);gap:16px}
+.auth label{display:grid;gap:6px;font-weight:600;min-width:0}
+.auth small{color:var(--muted);margin-top:-10px}
+.switch{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}
+.switch button{border:0;border-bottom:3px solid transparent;color:var(--muted);font-weight:600}
+.switch [aria-pressed=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.field{position:relative;display:block;font-weight:400}
+.field>i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.field input{padding:12px 12px 12px 42px;background:var(--soft)}
+.field input[name=password]{padding-right:48px}
+.eye{position:absolute;right:1px;top:1px;bottom:1px;border:0;background:none;color:var(--muted)}
+.auth .main{padding:12px}
+.auth button:disabled{cursor:wait;opacity:.7}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.admin nav button i{margin-right:8px}
+.logo{display:block;width:40px;height:40px}
+.wa,footer .wa{display:inline-flex;align-items:center;gap:10px;padding:12px 22px;background:#0f7a43;color:#fff;border-radius:999px!important;font-weight:600;text-decoration:none}
+.wa i{font-size:1.5em}
+.wa:hover,footer .wa:hover{background:#0b5f34;color:#fff;text-decoration:none}
