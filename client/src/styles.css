@@ -149,3 +149,4 @@ button.round,.links button.round,.auth .main,.switch button{border-radius:5px!im
 .admin nav{left:auto;right:0;border-right:0;border-left:1px solid var(--line);transform:translateX(100%)}
 .admin nav.open{transform:none}
 }
+dialog pre{flex:1;min-height:0;padding:12px;background:var(--soft);border-radius:5px!important;font:13px/1.5 ui-monospace,Consolas,monospace;tab-size:2;text-align:left}

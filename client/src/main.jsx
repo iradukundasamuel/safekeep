@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fortawesome/fontawesome-free/css/fontawesome.min.css';
 import '@fortawesome/fontawesome-free/css/solid.min.css';
@@ -9,9 +9,9 @@ const Icon = ({ name }) => <i className={`fa-solid fa-${name} fa-fw`} aria-hidde
 
 const size = b => b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`;
 
-async function api(url, method = 'GET', body) {
+async function api(url, method = 'GET', body, signal) {
   const form = body instanceof FormData;
-  const r = await fetch('/api' + url, { method, body: form ? body : body && JSON.stringify(body),
+  const r = await fetch('/api' + url, { method, signal, body: form ? body : body && JSON.stringify(body),
     headers: { Authorization: 'Bearer ' + localStorage.token, ...(!form && { 'Content-Type': 'application/json' }) } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Request failed');
   return r.headers.get('content-disposition') ? r.blob() : r.json();
@@ -137,7 +137,12 @@ function Auth({ done, joining }) {
 
 // only these types are previewed, so an uploaded web page can never run inside the app
 const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain' };
-const typeOf = name => TYPES[name.split('.').pop().toLowerCase()];
+// code is always shown as plain text, so it is never run
+const CODE = 'js jsx ts tsx mjs cjs json css scss html htm xml svg md csv log yml yaml ini toml py java c h cpp hpp cs php rb go rs swift kt dart sql sh bat ps1 r vue'.split(' ');
+const typeOf = name => {
+  const ext = name.split('.').pop().toLowerCase();
+  return ext === 'docx' ? 'word' : CODE.includes(ext) ? 'text/plain' : TYPES[ext];
+};
 
 const NAMES = { pesapal: 'Pesapal', mtn: 'MTN MoMo', airtel: 'Airtel Money' };
 
@@ -175,8 +180,15 @@ function Files({ me, run }) {
   const [paying, setPaying] = useState(false);
   const [view, setView] = useState(null);
   const [uploading, setUploading] = useState(false);
+  const cancel = useRef(null); // lets the Cancel button stop the upload
   const open = f => async () => {
     const type = typeOf(f.name), blob = await api('/files/' + f.id);
+    if (type === 'word') {
+      const { default: mammoth } = await import('mammoth'); // loaded only when someone opens a Word file
+      const { value } = await mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+      const style = '<style>body{font-family:sans-serif;line-height:1.5;padding:16px;background:#fff;color:#111}img{max-width:100%}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}</style>';
+      return setView({ name: f.name, html: style + value });
+    }
     setView(type === 'text/plain' ? { name: f.name, text: await blob.text() }
       : { name: f.name, type, url: URL.createObjectURL(new Blob([blob], { type })) });
   };
@@ -186,7 +198,12 @@ function Files({ me, run }) {
     if (!f) return;
     const data = new FormData(); data.append('file', f);
     setUploading(true);
-    await run(() => api('/files', 'POST', data), `${f.name} uploaded successfully`);
+    const controller = cancel.current = new AbortController();
+    let cancelled = false;
+    await run(async () => {
+      try { await api('/files', 'POST', data, controller.signal); }
+      catch (x) { if (x.name !== 'AbortError') throw x; cancelled = true; }
+    }, () => cancelled ? 'Upload cancelled' : `${f.name} uploaded successfully`);
     setUploading(false);
   };
   const download = f => async () => {
@@ -202,6 +219,7 @@ function Files({ me, run }) {
       <label className="main upload" aria-busy={uploading}>
         <Icon name={uploading ? 'spinner fa-spin' : 'upload'} /> {uploading ? 'Uploading…' : 'Upload a document'}
         <input type="file" onChange={upload} disabled={uploading} /></label>
+      {uploading && <button type="button" className="danger" onClick={() => cancel.current?.abort()}><Icon name="xmark" /> Cancel upload</button>}
       {me.plan === 'free' && me.role !== 'admin' && <button onClick={() => setPaying(true)}>Upgrade to {me.pro_mb} MB</button>}
     </div>
     <h3>Your files ({me.files.length})</h3>
@@ -215,7 +233,8 @@ function Files({ me, run }) {
     </li>)}</ul>
     {view && <dialog ref={d => d && !d.open && d.showModal()} onClose={close}>
       <div className="bar"><strong>{view.name}</strong><button onClick={e => e.target.closest('dialog').close()}>Close</button></div>
-      {view.text !== undefined ? <pre>{view.text}</pre>
+      {view.html !== undefined ? <iframe sandbox="" srcDoc={view.html} title={view.name} />
+        : view.text !== undefined ? <pre><code>{view.text}</code></pre>
         : view.type === 'application/pdf' ? <iframe src={view.url} title={view.name} />
         : <img src={view.url} alt={view.name} />}
     </dialog>}
