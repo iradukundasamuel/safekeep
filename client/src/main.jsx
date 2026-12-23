@@ -4,12 +4,9 @@ import './styles.css';
 
 const size = b => b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(2)} MB`;
 
-// address of the backend; empty on your computer, where Vite forwards /api for you
-const API = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-
 async function api(url, method = 'GET', body) {
   const form = body instanceof FormData;
-  const r = await fetch(API + '/api' + url, { method, body: form ? body : body && JSON.stringify(body),
+  const r = await fetch('/api' + url, { method, body: form ? body : body && JSON.stringify(body),
     headers: { Authorization: 'Bearer ' + localStorage.token, ...(!form && { 'Content-Type': 'application/json' }) } });
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Request failed');
   return r.headers.get('content-disposition') ? r.blob() : r.json();

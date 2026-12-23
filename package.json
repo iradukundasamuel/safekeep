@@ -1,2 +1,9 @@
-{"name":"safekeep-client","type":"module","scripts":{"dev":"vite","build":"vite build"},
-"dependencies":{"react":"^19.1.0","react-dom":"^19.1.0"},"devDependencies":{"vite":"^6.3.0","@vitejs/plugin-react":"^4.5.0"}}
+{
+  "name": "safekeep",
+  "private": true,
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "build": "npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client",
+    "start": "node --env-file-if-exists=server/.env server/server.js"
+  }
+}
