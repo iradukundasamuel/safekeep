@@ -96,7 +96,7 @@ footer .legal{max-width:960px;margin:32px auto 0;padding-top:16px;border-top:1px
 .auth button:disabled{cursor:wait;opacity:.7}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
 .admin nav button i{margin-right:8px}
-.logo{display:block;width:40px;height:40px}
+.logo{width:36px;height:36px;vertical-align:middle;margin:-4px 10px 0 0}
 .wa,footer .wa{display:inline-flex;align-items:center;gap:10px;padding:12px 22px;background:#0f7a43;color:#fff;border-radius:999px!important;font-weight:600;text-decoration:none}
 .wa i{font-size:1.5em}
 .wa:hover,footer .wa:hover{background:#0b5f34;color:#fff;text-decoration:none}

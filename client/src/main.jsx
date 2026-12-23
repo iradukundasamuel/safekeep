@@ -238,7 +238,7 @@ function Admin({ me, data, run, error, children }) {
   const total = data.users.reduce((n, u) => n + u.used, 0);
   return <div className="admin">
     <nav aria-label="Admin">
-      <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
+      <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
       {TABS.map((t, i) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
         <Icon name={ICONS[i]} /> {t}{t === 'Upgrade requests' && waiting.length > 0 && ` (${waiting.length})`}</button>)}
       <div>{children}</div>
@@ -317,7 +317,7 @@ function App() {
   </Admin>;
   return <>
     <header>
-      <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
+      <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
       <button className="link" onClick={() => setPage('home')}>{me ? 'My space' : 'Home'}</button>
       <button className="link" onClick={() => setPage('contact')}>Contact us</button>
       {!me && <button onClick={() => start(false)}>Sign in</button>}
@@ -334,7 +334,7 @@ function App() {
     <footer>
       <div className="cols">
         <div className="brand">
-          <strong><img className="logo" src="/logo.svg" alt="SafeKeep" /></strong>
+          <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
           <p>Your IDs, certificates and contracts, stored in one safe place.</p>
           {phone && <a className="wa" href={whatsapp(phone)} target="_blank" rel="noreferrer"><i className="fa-brands fa-whatsapp" aria-hidden="true" />Text us on WhatsApp</a>}
         </div>
