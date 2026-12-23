@@ -63,8 +63,8 @@ function Home({ start }) {
     <h1>Keep your important documents in one safe place.</h1>
     <p>SafeKeep stores your IDs, certificates and contracts online, so you can view or download them whenever you need them.</p>
     <div className="actions">
-      <button className="main" onClick={() => start(true)}>Create account</button>
-      <button onClick={() => start(false)}>Sign in</button>
+      <button className="main round" onClick={() => start(true)}>Create account</button>
+      <button className="round" onClick={() => start(false)}>Sign in</button>
     </div>
     <div className="features">
       <div><h3>Upload</h3><p>Add your documents and see how much space each one uses.</p></div>
@@ -345,6 +345,13 @@ function App() {
   };
   useEffect(() => { if (localStorage.token) load(); }, []);
   const [note, setNote] = useState(null);
+  const [menu, setMenu] = useState(false); // the header menu on phones
+  useEffect(() => {
+    if (!menu) return;
+    const esc = e => e.key === 'Escape' && setMenu(false);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [menu]);
   const notify = (text, bad) => setNote({ text, bad, id: Date.now() });
   useEffect(() => {
     if (!note) return;
@@ -369,11 +376,16 @@ function App() {
     {toast}
     <header>
       <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
-      <button className="link" onClick={() => setPage('home')}>{me ? 'My space' : 'Home'}</button>
-      <button className="link" onClick={() => setPage('contact')}>Contact us</button>
-      {!me && <button onClick={() => start(false)}>Sign in</button>}
-      {theme}
-      {me && <button onClick={signOut}>Sign out</button>}
+      <button type="button" className="burger" aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Icon name="bars" /></button>
+      {menu && <div className="backdrop" onClick={() => setMenu(false)} />}
+      <nav aria-label="Main" className={menu ? 'links open' : 'links'} onClick={e => e.target.closest('button') && setMenu(false)}>
+        <button type="button" className="close" aria-label="Close menu"><Icon name="xmark" /></button>
+        <button className="link" onClick={() => setPage('home')}><Icon name="house" /> {me ? 'My space' : 'Home'}</button>
+        <button className="link" onClick={() => setPage('contact')}><Icon name="phone" /> Contact us</button>
+        {!me && <button className="round" onClick={() => start(false)}><Icon name="right-to-bracket" /> Sign in</button>}
+        {theme}
+        {me && <button onClick={signOut}><Icon name="right-from-bracket" /> Sign out</button>}
+      </nav>
     </header>
     <main>
       {off && <p className="error" role="status">SafeKeep is turned off for now. Please try again later.</p>}

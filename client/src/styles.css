@@ -127,3 +127,25 @@ button:disabled{cursor:wait;opacity:.7}
 .backdrop{display:block;position:fixed;inset:0;z-index:12;background:rgb(10 16 30/.55)}
 }
 @media(prefers-reduced-motion:reduce){.admin nav{transition:none}}
+
+.links{display:flex;gap:8px;align-items:center}
+.burger,.links .close{display:none}
+@media(max-width:700px){
+header{padding:10px 16px}
+.burger{display:block;font-size:1.3rem;border-radius:10px!important}
+.links{position:fixed;top:0;bottom:0;right:0;z-index:15;width:min(280px,82vw);flex-direction:column;align-items:stretch;padding:16px;overflow-y:auto;background:var(--bg);border-left:1px solid var(--line);transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s}
+.links.open{transform:none;visibility:visible}
+.links button{text-align:left;padding:12px 14px;flex-shrink:0;border-radius:10px!important}
+.links .close{display:block;align-self:flex-end;border:0;font-size:1.3rem}
+}
+@media(prefers-reduced-motion:reduce){.links{transition:none}}
+
+/* sign in and create account buttons */
+button.round,.links button.round,.auth .main,.switch button{border-radius:5px!important}
+/* admin menu on the right on phones */
+@media(max-width:700px){
+.topbar{justify-content:space-between}
+.topbar button{order:2}
+.admin nav{left:auto;right:0;border-right:0;border-left:1px solid var(--line);transform:translateX(100%)}
+.admin nav.open{transform:none}
+}
