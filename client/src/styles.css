@@ -150,3 +150,4 @@ button.round,.links button.round,.auth .main,.switch button{border-radius:5px!im
 .admin nav.open{transform:none}
 }
 dialog pre{flex:1;min-height:0;padding:12px;background:var(--soft);border-radius:5px!important;font:13px/1.5 ui-monospace,Consolas,monospace;tab-size:2;text-align:left}
+dialog video{flex:1;min-height:0;width:100%;background:#000}

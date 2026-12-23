@@ -136,7 +136,8 @@ function Auth({ done, joining }) {
 }
 
 // only these types are previewed, so an uploaded web page can never run inside the app
-const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', txt: 'text/plain' };
+const TYPES = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', txt: 'text/plain',
+  mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mov: 'video/quicktime' };
 // code is always shown as plain text, so it is never run
 const CODE = 'js jsx ts tsx mjs cjs json css scss html htm xml svg md csv log yml yaml ini toml py java c h cpp hpp cs php rb go rs swift kt dart sql sh bat ps1 r vue'.split(' ');
 const typeOf = name => {
@@ -236,6 +237,7 @@ function Files({ me, run }) {
       {view.html !== undefined ? <iframe sandbox="" srcDoc={view.html} title={view.name} />
         : view.text !== undefined ? <pre><code>{view.text}</code></pre>
         : view.type === 'application/pdf' ? <iframe src={view.url} title={view.name} />
+        : view.type.startsWith('video/') ? <video src={view.url} controls autoPlay playsInline />
         : <img src={view.url} alt={view.name} />}
     </dialog>}
   </>;
