@@ -105,3 +105,25 @@ input,select{border-radius:10px!important}
 .upload[aria-busy=true]{cursor:wait;opacity:.7}
 li button{border-radius:10px!important}
 li button:disabled{cursor:wait;opacity:.7}
+
+/* every button reacts to the mouse and to being pressed */
+button,.upload,.wa{transition:filter .15s,box-shadow .15s,transform .08s}
+button:not(:disabled):hover,.upload:hover,.wa:hover{filter:brightness(.93);box-shadow:0 3px 10px rgb(10 16 30/.18)}
+:root[data-theme=dark] :is(button:not(:disabled),.upload,.wa):hover{filter:brightness(1.2)}
+button:not(:disabled):active,.upload:active,.wa:active{transform:scale(.96);box-shadow:none}
+button:disabled{cursor:wait;opacity:.7}
+.toast.bad{background:#a82233}
+@media(prefers-reduced-motion:reduce){button,.upload,.wa{transition:none}}
+
+.topbar,.backdrop,.admin nav .close{display:none}
+@media(max-width:700px){
+.topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.topbar button{font-size:1.3rem;border-radius:10px!important}
+.topbar strong{font-size:1.3rem;font-weight:800}
+.admin nav{position:fixed;top:0;bottom:0;left:0;z-index:15;width:min(280px,82vw);height:auto;flex-direction:column;flex-wrap:nowrap;overflow-y:auto;border-right:1px solid var(--line);border-bottom:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
+.admin nav.open{transform:none;visibility:visible}
+.admin nav div{margin-top:auto;display:grid}
+.admin nav .close{display:block;align-self:flex-end;flex-shrink:0;font-size:1.3rem;text-align:center}
+.backdrop{display:block;position:fixed;inset:0;z-index:12;background:rgb(10 16 30/.55)}
+}
+@media(prefers-reduced-motion:reduce){.admin nav{transition:none}}

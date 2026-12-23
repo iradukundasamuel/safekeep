@@ -17,6 +17,32 @@ async function api(url, method = 'GET', body) {
   return r.headers.get('content-disposition') ? r.blob() : r.json();
 }
 
+// a button that shows what it is doing; `start` returns the work to do, or nothing if the person cancels
+function Act({ run, start, busy, done, icon, children, ...props }) {
+  const [on, setOn] = useState(false);
+  const click = async () => {
+    const task = start();
+    if (!task) return;
+    setOn(true); await run(task, done); setOn(false);
+  };
+  return <button type="button" {...props} disabled={on} aria-busy={on} onClick={click}>
+    {(on || icon) && <Icon name={on ? 'spinner fa-spin' : icon} />}{(on || icon) && ' '}{on ? busy : children}</button>;
+}
+
+// the same idea for forms
+function Form({ run, task, busy, done, label, children, after, ...props }) {
+  const [on, setOn] = useState(false);
+  const submit = async e => {
+    e.preventDefault();
+    if (on) return;
+    const form = e.target, data = new FormData(form);
+    setOn(true); await run(() => task(data, form), done); setOn(false);
+  };
+  return <form {...props} onSubmit={submit}>{children}
+    <button className="main" disabled={on} aria-busy={on}>{on && <Icon name="spinner fa-spin" />}{on && ' '}{on ? busy : label}</button>
+    {after}</form>;
+}
+
 function Vault({ used, limit }) {
   const cells = 50, filled = used / limit * cells;
   return <section className="vault">
@@ -74,7 +100,7 @@ function Auth({ done, joining }) {
     setError(''); setBusy(true);
     try {
       const r = await api(join ? '/register' : '/login', 'POST', Object.fromEntries(new FormData(e.target)));
-      localStorage.token = r.token; await done();
+      localStorage.token = r.token; await done(join ? 'Your account was created' : 'You are signed in');
     } catch (x) { setError(x.message); }
     setBusy(false);
   };
@@ -120,78 +146,56 @@ function Pay({ me, run, back }) {
   const refresh = () => api('/pay').then(setInfo);
   useEffect(() => { run(refresh); }, []);
   if (!info) return <p>Loading payment options</p>;
-  const submit = e => {
-    e.preventDefault();
-    const body = Object.fromEntries(new FormData(e.target));
-    run(async () => {
-      const r = await api('/pay', 'POST', body);
-      if (r.url) location.href = r.url; else await refresh();
-    });
+  const pay = async data => {
+    const r = await api('/pay', 'POST', Object.fromEntries(data));
+    if (r.url) location.href = r.url; else await refresh();
   };
+  let status = '';
   const { last } = info;
   return <section className="pay">
     <button onClick={back}>Back to my files</button>
     <h2>Upgrade to {me.pro_mb} MB for {info.price.toLocaleString()} RWF</h2>
     {me.plan !== 'free' ? <p>Your upgrade is active.</p>
-      : me.upgrade_requested ? <p>Payment sent. Your upgrade starts when the admin approves it.</p> : <form onSubmit={submit}>
+      : me.upgrade_requested ? <p>Payment sent. Your upgrade starts when the admin approves it.</p> : <Form run={run} task={pay} busy="Sending…" label={info.methods.length ? 'Pay now' : 'I have paid'}
+      done={info.methods.length ? 'Opening the payment page' : 'Payment sent for approval'}>
       {info.methods.length ? <>
         <label>Pay with<select name="method">{info.methods.map(m => <option key={m} value={m}>{NAMES[m]}</option>)}</select></label>
         <label>Phone number that will pay<input name="phone" type="tel" defaultValue={me.phone} required /></label>
-        <button className="main">Pay now</button>
       </> : <>
         <p>Send {info.price.toLocaleString()} RWF by mobile money to <strong>{info.number}</strong>, then enter the transaction ID from your message.</p>
         <label>Transaction ID<input name="txn" required /></label>
-        <button className="main">I have paid</button>
       </>}
-    </form>}
-    {last && last.provider !== 'manual' && last.status !== 'paid' && me.plan === 'free' && (<p>Last payment: {last.status}. {last.status === 'pending' && <button onClick={() => run(async () => { await api(`/pay/${last.id}/check`, 'POST'); await refresh(); })}>Check payment</button>}</p>)}
+    </Form>}
+    {last && last.provider !== 'manual' && last.status !== 'paid' && me.plan === 'free' && (<p>Last payment: {last.status}. {last.status === 'pending' && <Act run={run} busy="Checking…" done={() => `Payment is ${status}`}
+      start={() => async () => { status = (await api(`/pay/${last.id}/check`, 'POST')).status; await refresh(); }}>Check payment</Act>}</p>)}
   </section>;
 }
 
 function Files({ me, run }) {
   const [paying, setPaying] = useState(false);
   const [view, setView] = useState(null);
-  const [uploading, setUploading] = useState(false), [message, setMessage] = useState('');
-  // the success message disappears by itself after 4 seconds
-  useEffect(() => {
-    if (!message) return;
-    const timer = setTimeout(() => setMessage(''), 4000);
-    return () => clearTimeout(timer);
-  }, [message]);
-  const open = f => run(async () => {
+  const [uploading, setUploading] = useState(false);
+  const open = f => async () => {
     const type = typeOf(f.name), blob = await api('/files/' + f.id);
     setView(type === 'text/plain' ? { name: f.name, text: await blob.text() }
       : { name: f.name, type, url: URL.createObjectURL(new Blob([blob], { type })) });
-  });
+  };
   const close = () => { if (view.url) URL.revokeObjectURL(view.url); setView(null); };
   const upload = async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     const data = new FormData(); data.append('file', f);
-    setUploading(true); setMessage('');
-    await run(async () => {
-      await api('/files', 'POST', data);
-      setMessage(`${f.name} uploaded successfully`);
-    });
+    setUploading(true);
+    await run(() => api('/files', 'POST', data), `${f.name} uploaded successfully`);
     setUploading(false);
   };
-  // remembers which files are being downloaded or deleted, so each button can show it
-  const [working, setWorking] = useState({});
-  const act = async (f, kind, task, done) => {
-    setWorking(w => ({ ...w, [f.id]: kind })); setMessage('');
-    await run(async () => { await task(); setMessage(done); });
-    setWorking(({ [f.id]: _, ...rest }) => rest);
-  };
-  const remove = f => confirm(`Delete ${f.name}?`)
-    && act(f, 'delete', () => api('/files/' + f.id, 'DELETE'), `${f.name} deleted`);
-  const download = f => act(f, 'download', async () => {
+  const download = f => async () => {
     const url = URL.createObjectURL(await api('/files/' + f.id));
     Object.assign(document.createElement('a'), { href: url, download: f.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, `${f.name} downloaded`);
+  };
   if (paying) return <Pay me={me} run={run} back={() => setPaying(false)} />;
   return <>
-    {message && <p className="toast" role="status"><Icon name="circle-check" /> {message}</p>}
     {me.name && <h2>Hello, {me.name}</h2>}
     <Vault used={me.used} limit={me.limit} />
     <div className="actions">
@@ -204,11 +208,10 @@ function Files({ me, run }) {
     {!me.files.length && <p>No documents yet. Upload your first one above.</p>}
     <ul>{me.files.map(f => <li key={f.id}>
       <div><strong>{f.name}</strong><span>{size(f.size)}, added {new Date(f.created_at).toLocaleDateString()}</span></div>
-      {typeOf(f.name) && <button onClick={() => open(f)}>View</button>}
-      <button disabled={!!working[f.id]} onClick={() => download(f)}>
-        <Icon name={working[f.id] === 'download' ? 'spinner fa-spin' : 'download'} /> {working[f.id] === 'download' ? 'Downloading…' : 'Download'}</button>
-      <button className="danger" disabled={!!working[f.id]} onClick={() => remove(f)}>
-        <Icon name={working[f.id] === 'delete' ? 'spinner fa-spin' : 'trash'} /> {working[f.id] === 'delete' ? 'Deleting…' : 'Delete'}</button>
+      {typeOf(f.name) && <Act run={run} icon="eye" busy="Opening…" start={() => open(f)}>View</Act>}
+      <Act run={run} icon="download" busy="Downloading…" done={`${f.name} downloaded`} start={() => download(f)}>Download</Act>
+      <Act run={run} icon="trash" className="danger" busy="Deleting…" done={`${f.name} deleted`}
+        start={() => confirm(`Delete ${f.name}?`) && (() => api('/files/' + f.id, 'DELETE'))}>Delete</Act>
     </li>)}</ul>
     {view && <dialog ref={d => d && !d.open && d.showModal()} onClose={close}>
       <div className="bar"><strong>{view.name}</strong><button onClick={e => e.target.closest('dialog').close()}>Close</button></div>
@@ -228,44 +231,48 @@ function Payments({ run }) {
   const [info, setInfo] = useState(null);
   const refresh = () => api('/admin/pay').then(setInfo);
   useEffect(() => { run(refresh); }, []);
-  const send = (url, body) => run(async () => { await api(url, 'PUT', body); await refresh(); });
+  const send = async (url, body) => { await api(url, 'PUT', body); await refresh(); };
   if (!info) return null;
   return <>
-    <form className="actions" onSubmit={e => { e.preventDefault(); send('/admin/price', { price: +new FormData(e.target).get('price') }); }}>
+    <Form className="actions" run={run} label="Save price" busy="Saving…" done="Price saved"
+      task={data => send('/admin/price', { price: +data.get('price') })}>
       <label>Upgrade price (RWF)<input name="price" type="number" min="100" defaultValue={info.price} /></label>
-      <button className="main">Save price</button>
-    </form>
+    </Form>
     <p>{info.saved.length ? 'Users pay through the services saved below.' : `No keys saved, so users send money to ${info.number}.`}</p>
-    {Object.entries(KEYS).map(([name, fields]) => <form className="gateway" key={name} onSubmit={e => {
-      e.preventDefault(); const f = e.target; send('/admin/gateway/' + name, Object.fromEntries(new FormData(f))); f.reset(); }}>
+    {Object.entries(KEYS).map(([name, fields]) => <Form className="gateway" key={name} run={run} label="Save keys" busy="Saving…"
+      done={`${NAMES[name]} keys saved`}
+      task={async (data, form) => { await send('/admin/gateway/' + name, Object.fromEntries(data)); form.reset(); }}
+      after={info.saved.includes(name) && <Act run={run} className="danger" busy="Removing…" done={`${NAMES[name]} keys removed`}
+        start={() => () => send('/admin/gateway/' + name, { remove: true })}>Remove keys</Act>}>
       <h3>{NAMES[name]}{info.saved.includes(name) && ' (keys saved)'}</h3>
       {fields.map(k => <label key={k}>{k.replaceAll('_', ' ')}<input name={k} type="password" autoComplete="new-password" required /></label>)}
       <label><input name="live" type="checkbox" /> Real payments (leave off for testing)</label>
-      <div className="actions"><button className="main">Save keys</button>
-        {info.saved.includes(name) && <button type="button" className="danger" onClick={() => send('/admin/gateway/' + name, { remove: true })}>Remove keys</button>}</div>
-    </form>)}
+    </Form>)}
   </>;
 }
 
 function Admin({ me, data, run, error, children }) {
   const [tab, setTab] = useState('Overview');
+  const [menu, setMenu] = useState(false); // the side menu on phones
+  useEffect(() => {
+    if (!menu) return;
+    const esc = e => e.key === 'Escape' && setMenu(false);
+    addEventListener('keydown', esc);
+    return () => removeEventListener('keydown', esc);
+  }, [menu]);
   const waiting = data.users.filter(u => u.upgrade_requested);
-  const saveContact = e => {
-    e.preventDefault();
-    const phone = new FormData(e.target).get('phone');
-    run(() => api('/admin/contact', 'PUT', { phone }));
-  };
-  const save = e => {
-    e.preventDefault();
-    const d = new FormData(e.target);
-    run(() => api('/admin/settings', 'PUT', { free_mb: +d.get('free'), pro_mb: +d.get('pro') }));
-  };
-  const set = (u, body) => run(() => api('/admin/users/' + u.id, 'PUT', body));
+  const set = (u, body) => () => api('/admin/users/' + u.id, 'PUT', body);
   const total = data.users.reduce((n, u) => n + u.used, 0);
   return <div className="admin">
-    <nav aria-label="Admin">
+    <div className="topbar">
+      <button type="button" aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}><Icon name="bars" /></button>
       <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
-      {TABS.map((t, i) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>
+    </div>
+    {menu && <div className="backdrop" onClick={() => setMenu(false)} />}
+    <nav aria-label="Admin" className={menu ? 'open' : ''}>
+      <button type="button" className="close" aria-label="Close menu" onClick={() => setMenu(false)}><Icon name="xmark" /></button>
+      <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
+      {TABS.map((t, i) => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); setMenu(false); }}>
         <Icon name={ICONS[i]} /> {t}{t === 'Upgrade requests' && waiting.length > 0 && ` (${waiting.length})`}</button>)}
       <div>{children}</div>
     </nav>
@@ -276,41 +283,45 @@ function Admin({ me, data, run, error, children }) {
       {[['Users', data.users.length], ['Stored', size(total)], ['Files', data.users.reduce((n, u) => n + Number(u.count), 0)], ['Waiting for upgrade', waiting.length]]
         .map(([label, value]) => <div key={label}><h2>{value}</h2><p>{label}</p></div>)}
     </div>}
-    {tab === 'Storage limits' && <form className="actions" onSubmit={save}>
+    {tab === 'Storage limits' && <Form className="actions" run={run} label="Save limits" busy="Saving…" done="Storage limits saved"
+      task={d => api('/admin/settings', 'PUT', { free_mb: +d.get('free'), pro_mb: +d.get('pro') })}>
       <label>Free plan MB<input name="free" type="number" min="1" defaultValue={data.settings.free_mb} /></label>
       <label>Upgrade plan MB<input name="pro" type="number" min="1" defaultValue={data.settings.pro_mb} /></label>
-      <button className="main">Save limits</button>
-    </form>}
+    </Form>}
     {tab === 'My documents' && <Files me={me} run={run} />}
     {tab === 'System' && <>
       <p>The system is <strong>{data.settings.enabled ? 'enabled' : 'disabled'}</strong>. {data.settings.enabled
         ? 'Users can sign up, sign in and use their documents.' : 'Only admins can sign in. User files are kept.'}</p>
-      <div className="actions"><button className={data.settings.enabled ? 'danger' : 'main'} onClick={() =>
-        confirm(data.settings.enabled ? 'Disable SafeKeep for all users?' : 'Enable SafeKeep for all users?')
-        && run(() => api('/admin/system', 'PUT', { enabled: !data.settings.enabled }))}>
-        {data.settings.enabled ? 'Disable system' : 'Enable system'}</button></div>
+      <div className="actions"><Act run={run} className={data.settings.enabled ? 'danger' : 'main'}
+        busy={data.settings.enabled ? 'Disabling…' : 'Enabling…'} done={data.settings.enabled ? 'System disabled' : 'System enabled'}
+        start={() => confirm(data.settings.enabled ? 'Disable SafeKeep for all users?' : 'Enable SafeKeep for all users?')
+          && (() => api('/admin/system', 'PUT', { enabled: !data.settings.enabled }))}>
+        {data.settings.enabled ? 'Disable system' : 'Enable system'}</Act></div>
     </>}
     {tab === 'Payments' && <Payments run={run} />}
-    {tab === 'Contact number' && <form className="actions" onSubmit={saveContact}>
+    {tab === 'Contact number' && <Form className="actions" run={run} label="Save number" busy="Saving…" done="Contact number saved"
+      task={d => api('/admin/contact', 'PUT', { phone: d.get('phone') })}>
       <label>Contact and WhatsApp number<input name="phone" type="tel" defaultValue={data.settings.contact_phone} required /></label>
-      <button className="main">Save number</button>
-    </form>}
+    </Form>}
     {tab === 'Upgrade requests' && !waiting.length && <p>No upgrade requests right now.</p>}
     {(tab === 'Users' || tab === 'Upgrade requests') && <ul>{(tab === 'Users' ? data.users : waiting).map(u => <li key={u.id}>
       <div><strong>{u.name || u.email}</strong>
         {u.name && <span>{u.email}</span>}
         <span>{u.country}, {u.phone}. {u.count} files, {size(u.used)} of {u.limit} MB, {u.plan} plan</span>
         {!!u.upgrade_requested && u.paid && <span>{u.paid}</span>}</div>
-      {!!u.upgrade_requested && <><button className="main" onClick={() => set(u, { plan: 'pro', upgrade_requested: 0 })}>Approve upgrade</button>
-        <button onClick={() => set(u, { upgrade_requested: 0 })}>Decline</button></>}
-      <button onClick={() => set(u, { plan: u.plan === 'pro' ? 'free' : 'pro', upgrade_requested: 0 })}>
-        Move to {u.plan === 'pro' ? 'free' : 'upgrade'}</button>
-      <button onClick={() => {
+      {!!u.upgrade_requested && <><Act run={run} className="main" busy="Approving…" done="Upgrade approved"
+        start={() => set(u, { plan: 'pro', upgrade_requested: 0 })}>Approve upgrade</Act>
+        <Act run={run} busy="Declining…" done="Upgrade declined" start={() => set(u, { upgrade_requested: 0 })}>Decline</Act></>}
+      <Act run={run} busy="Moving…" done={`${u.email} moved to ${u.plan === 'pro' ? 'free' : 'upgrade'}`}
+        start={() => set(u, { plan: u.plan === 'pro' ? 'free' : 'pro', upgrade_requested: 0 })}>Move to {u.plan === 'pro' ? 'free' : 'upgrade'}</Act>
+      <Act run={run} busy="Saving…" done="Storage space updated" start={() => {
         const v = prompt('Custom MB for this user (leave empty to use the plan limit)', u.custom_mb ?? '');
-        if (v !== null) set(u, { custom_mb: v.trim() ? +v : null });
-      }}>Set MB</button>
-      <button onClick={() => set(u, { blocked: !u.blocked })}>{u.blocked ? 'Unblock' : 'Block'}</button>
-      <button className="danger" onClick={() => confirm(`Delete ${u.email} and all their files?`) && run(() => api('/admin/users/' + u.id, 'DELETE'))}>Delete</button>
+        return v !== null && set(u, { custom_mb: v.trim() ? +v : null });
+      }}>Set MB</Act>
+      <Act run={run} busy={u.blocked ? 'Unblocking…' : 'Blocking…'} done={`${u.email} ${u.blocked ? 'unblocked' : 'blocked'}`}
+        start={() => set(u, { blocked: !u.blocked })}>{u.blocked ? 'Unblock' : 'Block'}</Act>
+      <Act run={run} className="danger" busy="Deleting…" done={`${u.email} deleted`}
+        start={() => confirm(`Delete ${u.email} and all their files?`) && (() => api('/admin/users/' + u.id, 'DELETE'))}>Delete</Act>
     </li>)}</ul>}
     </main>
   </div>;
@@ -333,28 +344,42 @@ function App() {
     } catch { out(); }
   };
   useEffect(() => { if (localStorage.token) load(); }, []);
-  const run = async fn => {
+  const [note, setNote] = useState(null);
+  const notify = (text, bad) => setNote({ text, bad, id: Date.now() });
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const run = async (fn, done) => {
     setError('');
-    try { await fn(); await load(); } catch (x) { setError(x.message); }
+    try {
+      await fn(); await load();
+      if (done) notify(typeof done === 'function' ? done() : done);
+    } catch (x) { setError(x.message); notify(x.message, true); }
   };
+  const toast = note && <p className={note.bad ? 'toast bad' : 'toast'} role="status">
+    <Icon name={note.bad ? 'circle-exclamation' : 'circle-check'} /> {note.text}</p>;
+  const signOut = () => { out(); notify('You are signed out'); };
   const theme = <button onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} /> {dark ? 'Light mode' : 'Dark mode'}</button>;
-  if (me?.role === 'admin' && admin) return <Admin me={me} data={admin} run={run} error={error}>
-    {theme}<button onClick={out}><Icon name="right-from-bracket" /> Sign out</button>
-  </Admin>;
+  if (me?.role === 'admin' && admin) return <>{toast}<Admin me={me} data={admin} run={run} error={error}>
+    {theme}<button onClick={signOut}><Icon name="right-from-bracket" /> Sign out</button>
+  </Admin></>;
   return <>
+    {toast}
     <header>
       <strong><img className="logo" src="/logo.svg" alt="" />SafeKeep</strong>
       <button className="link" onClick={() => setPage('home')}>{me ? 'My space' : 'Home'}</button>
       <button className="link" onClick={() => setPage('contact')}>Contact us</button>
       {!me && <button onClick={() => start(false)}>Sign in</button>}
       {theme}
-      {me && <button onClick={out}>Sign out</button>}
+      {me && <button onClick={signOut}>Sign out</button>}
     </header>
     <main>
       {off && <p className="error" role="status">SafeKeep is turned off for now. Please try again later.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {page === 'contact' ? <Contact phone={phone} />
-        : !me ? (page === 'login' ? <Auth key={String(joining)} joining={joining} done={async () => { await load(); setPage('home'); }} /> : <Home start={start} />)
+        : !me ? (page === 'login' ? <Auth key={String(joining)} joining={joining} done={async message => { await load(); setPage('home'); notify(message); }} /> : <Home start={start} />)
         : me.role === 'admin' ? null : <Files me={me} run={run} />}
     </main>
     <footer>
