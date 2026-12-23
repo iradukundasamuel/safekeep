@@ -12,6 +12,8 @@ const E = process.env, MB = 1024 * 1024, HERE = import.meta.dirname;
 if (!E.JWT_SECRET) throw new Error('Set the JWT_SECRET environment variable');
 const db = mysql.createPool({ host: E.DB_HOST, user: E.DB_USER, password: E.DB_PASSWORD, database: E.DB_NAME,
   port: Number(E.DB_PORT) || 3306,
+  // MySQL 8 on your own computer needs this to sign in without SSL
+  allowPublicKeyRetrieval: ['localhost', '127.0.0.1'].includes(E.DB_HOST),
   ssl: E.DB_SSL === 'true' ? { rejectUnauthorized: true, ...(E.DB_CA && { ca: E.DB_CA }) } : undefined });
 const q = async (sql, p = []) => (await db.query(sql, p))[0];
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -105,7 +107,7 @@ app.post('/api/files', async (req, res, next) => {
     await c.query('SELECT id FROM users WHERE id=? FOR UPDATE', [req.user.id]);
     if (await used(req.user.id, c) + f.size > limitMb(req.user, await settings()) * MB) throw fail(413, 'Not enough space for this file');
     const name = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 255);
-    const [r] = await c.query("INSERT INTO files(user_id,name,stored,size) VALUES(?,?,'',?)", [req.user.id, name, f.size]);
+    const [r] = await c.query("INSERT INTO files(user_id,name,`stored`,size) VALUES(?,?,'',?)", [req.user.id, name, f.size]);
     await c.execute('INSERT INTO file_data(file_id,data) VALUES(?,?)', [r.insertId, f.buffer]);
     await c.commit();
     res.json({ ok: true });
