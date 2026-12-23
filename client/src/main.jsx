@@ -175,11 +175,20 @@ function Files({ me, run }) {
     });
     setUploading(false);
   };
-  const download = f => run(async () => {
+  // remembers which files are being downloaded or deleted, so each button can show it
+  const [working, setWorking] = useState({});
+  const act = async (f, kind, task, done) => {
+    setWorking(w => ({ ...w, [f.id]: kind })); setMessage('');
+    await run(async () => { await task(); setMessage(done); });
+    setWorking(({ [f.id]: _, ...rest }) => rest);
+  };
+  const remove = f => confirm(`Delete ${f.name}?`)
+    && act(f, 'delete', () => api('/files/' + f.id, 'DELETE'), `${f.name} deleted`);
+  const download = f => act(f, 'download', async () => {
     const url = URL.createObjectURL(await api('/files/' + f.id));
     Object.assign(document.createElement('a'), { href: url, download: f.name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
+  }, `${f.name} downloaded`);
   if (paying) return <Pay me={me} run={run} back={() => setPaying(false)} />;
   return <>
     {message && <p className="toast" role="status"><Icon name="circle-check" /> {message}</p>}
@@ -196,8 +205,10 @@ function Files({ me, run }) {
     <ul>{me.files.map(f => <li key={f.id}>
       <div><strong>{f.name}</strong><span>{size(f.size)}, added {new Date(f.created_at).toLocaleDateString()}</span></div>
       {typeOf(f.name) && <button onClick={() => open(f)}>View</button>}
-      <button onClick={() => download(f)}>Download</button>
-      <button className="danger" onClick={() => confirm(`Delete ${f.name}?`) && run(() => api('/files/' + f.id, 'DELETE'))}>Delete</button>
+      <button disabled={!!working[f.id]} onClick={() => download(f)}>
+        <Icon name={working[f.id] === 'download' ? 'spinner fa-spin' : 'download'} /> {working[f.id] === 'download' ? 'Downloading…' : 'Download'}</button>
+      <button className="danger" disabled={!!working[f.id]} onClick={() => remove(f)}>
+        <Icon name={working[f.id] === 'delete' ? 'spinner fa-spin' : 'trash'} /> {working[f.id] === 'delete' ? 'Deleting…' : 'Delete'}</button>
     </li>)}</ul>
     {view && <dialog ref={d => d && !d.open && d.showModal()} onClose={close}>
       <div className="bar"><strong>{view.name}</strong><button onClick={e => e.target.closest('dialog').close()}>Close</button></div>

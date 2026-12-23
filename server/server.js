@@ -45,6 +45,13 @@ app.set('trust proxy', 1); // Render sits in front of the app
 app.use(express.json());
 app.use(express.static(path.join(HERE, '../client/dist')));
 app.get('/healthz', (req, res) => res.send('ok'));
+
+// files that search engines read; the address comes from the host, so it is never typed here
+const SITE = (E.APP_URL || E.RENDER_EXTERNAL_URL || 'http://localhost:4000').replace(/\/+$/, '');
+app.get('/robots.txt', (req, res) =>
+  res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${SITE}/sitemap.xml\n`));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`));
 const slow = rateLimit({ windowMs: 15 * 60000, limit: 30 });
 const token = u => ({ token: jwt.sign({ id: u.id }, E.JWT_SECRET, { expiresIn: '1d' }) });
 

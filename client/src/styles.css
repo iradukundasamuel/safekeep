@@ -103,3 +103,5 @@ footer .legal{max-width:960px;margin:32px auto 0;padding-top:16px;border-top:1px
 input,select{border-radius:10px!important}
 .toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 32px);padding:12px 20px;background:#0f7a43;color:#fff;border-radius:10px!important;font-weight:600;overflow-wrap:anywhere}
 .upload[aria-busy=true]{cursor:wait;opacity:.7}
+li button{border-radius:10px!important}
+li button:disabled{cursor:wait;opacity:.7}
