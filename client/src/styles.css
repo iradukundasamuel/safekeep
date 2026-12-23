@@ -1,8 +1,8 @@
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
 
 :root{--bg:#fff;--soft:#f3f6fb;--ink:#14213d;--muted:#5c6780;--line:#dde3ee;--accent:#1746d1;--on:#fff;--bad:#c02b3c;color-scheme:light;
- --font-body:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
- --font-head:'Bricolage Grotesque',var(--font-body);
+ --font-body:'Inter',sans-serif;
+ --font-head:'Inter',sans-serif;
  --font-code:'JetBrains Mono',ui-monospace,Consolas,monospace}
 :root[data-theme=dark]{--bg:#0f1626;--soft:#17213a;--ink:#eef2fb;--muted:#9ca8c3;--line:#2b3856;--accent:#8aa8ff;--on:#0f1626;--bad:#ff8a96;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
