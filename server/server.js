@@ -35,7 +35,8 @@ catch (e) { if (e.code !== 'ER_DUP_FIELDNAME') throw e; }
 const enabled = async () => !!(await q('SELECT enabled FROM settings WHERE id=1'))[0].enabled;
 const OFF = 'SafeKeep is turned off for now. Please try again later.';
 
-if (E.ADMIN_EMAIL && E.ADMIN_PASSWORD) {
+// used only to create the first admin; after that the login lives in the database
+if (E.ADMIN_EMAIL && E.ADMIN_PASSWORD && !(await q("SELECT id FROM users WHERE role='admin' LIMIT 1")).length) {
   await q("INSERT IGNORE INTO users(email,password,country,phone,role) VALUES(?,?,'-','-','admin')",
     [E.ADMIN_EMAIL.toLowerCase(), await bcrypt.hash(E.ADMIN_PASSWORD, 12)]);
 }
@@ -53,7 +54,9 @@ app.get('/robots.txt', (req, res) =>
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(
   `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${SITE}/</loc></url></urlset>`));
 const slow = rateLimit({ windowMs: 15 * 60000, limit: 30 });
-const token = u => ({ token: jwt.sign({ id: u.id }, E.JWT_SECRET, { expiresIn: '1d' }) });
+// an admin token stops working when the admin password changes
+const stamp = u => u.role === 'admin' ? u.password.slice(-12) : undefined;
+const token = u => ({ token: jwt.sign({ id: u.id, v: stamp(u) }, E.JWT_SECRET, { expiresIn: '1d' }) });
 
 app.post('/api/register', slow, async (req, res) => {
   if (!await enabled()) throw fail(503, OFF);
@@ -82,11 +85,12 @@ const pay = await payments(app, q, fail, slow);
 pay.open();
 
 app.use('/api', async (req, res, next) => {
-  let id;
-  try { id = jwt.verify(req.headers.authorization?.slice(7), E.JWT_SECRET).id; }
+  let id, v;
+  try { ({ id, v } = jwt.verify(req.headers.authorization?.slice(7), E.JWT_SECRET)); }
   catch { throw fail(401, 'Please sign in'); }
   [req.user] = await q('SELECT * FROM users WHERE id=?', [id]);
   if (!req.user || req.user.blocked) throw fail(401, 'Account unavailable');
+  if (stamp(req.user) !== v) throw fail(401, 'Please sign in again');
   if (req.user.role !== 'admin' && !await enabled()) throw fail(503, OFF);
   next();
 });
@@ -150,6 +154,17 @@ app.get('/api/admin', async (req, res) => {
     WHERE role='user' GROUP BY u.id ORDER BY upgrade_requested DESC, u.id DESC`);
   const [c] = await q('SELECT contact_phone, enabled FROM settings WHERE id=1');
   res.json({ settings: { ...s, ...c }, users: users.map(u => ({ ...u, used: Number(u.used), limit: limitMb(u, s) })) });
+});
+app.put('/api/admin/account', slow, async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const current = String(req.body.current || ''), password = String(req.body.password || '');
+  if (!await bcrypt.compare(current, req.user.password)) throw fail(400, 'Your current password is wrong');
+  if (email.length > 190 || !/^\S+@\S+\.\S+$/.test(email)) throw fail(400, 'Enter a valid email');
+  if (password && password.length < 8) throw fail(400, 'Use a new password of 8 or more characters');
+  const hash = password ? await bcrypt.hash(password, 12) : req.user.password;
+  try { await q('UPDATE users SET email=?, password=? WHERE id=?', [email, hash, req.user.id]); }
+  catch (e) { throw e.code === 'ER_DUP_ENTRY' ? fail(409, 'That email already has an account') : e; }
+  res.json(token({ ...req.user, password: hash }));
 });
 app.put('/api/admin/contact', async (req, res) => {
   const phone = String(req.body.phone || '').trim();

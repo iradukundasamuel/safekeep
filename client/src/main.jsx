@@ -222,8 +222,8 @@ function Files({ me, run }) {
   </>;
 }
 
-const ICONS = ['gauge', 'folder-open', 'users', 'circle-up', 'hard-drive', 'credit-card', 'phone', 'power-off'];
-const TABS = ['Overview', 'My documents', 'Users', 'Upgrade requests', 'Storage limits', 'Payments', 'Contact number', 'System'];
+const ICONS = ['gauge', 'folder-open', 'users', 'circle-up', 'hard-drive', 'credit-card', 'phone', 'power-off', 'user-gear'];
+const TABS = ['Overview', 'My documents', 'Users', 'Upgrade requests', 'Storage limits', 'Payments', 'Contact number', 'System', 'Account'];
 
 const KEYS = { pesapal: ['consumer_key', 'consumer_secret'], mtn: ['subscription_key', 'api_user', 'api_key'], airtel: ['client_id', 'client_secret'] };
 
@@ -299,6 +299,17 @@ function Admin({ me, data, run, error, children }) {
         {data.settings.enabled ? 'Disable system' : 'Enable system'}</Act></div>
     </>}
     {tab === 'Payments' && <Payments run={run} />}
+    {tab === 'Account' && <Form className="gateway" run={run} label="Save changes" busy="Saving…" done="Your login details were changed"
+      task={async (d, form) => {
+        if (d.get('password') !== d.get('repeat')) throw new Error('The new passwords do not match');
+        const r = await api('/admin/account', 'PUT', Object.fromEntries(d));
+        localStorage.token = r.token; form.current.value = form.password.value = form.repeat.value = '';
+      }}>
+      <label>Email<input name="email" type="email" autoComplete="username" defaultValue={me.email} required /></label>
+      <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
+      <label>New password (leave empty to keep it)<input name="password" type="password" autoComplete="new-password" minLength="8" /></label>
+      <label>Repeat new password<input name="repeat" type="password" autoComplete="new-password" /></label>
+    </Form>}
     {tab === 'Contact number' && <Form className="actions" run={run} label="Save number" busy="Saving…" done="Contact number saved"
       task={d => api('/admin/contact', 'PUT', { phone: d.get('phone') })}>
       <label>Contact and WhatsApp number<input name="phone" type="tel" defaultValue={data.settings.contact_phone} required /></label>
