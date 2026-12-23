@@ -1,7 +1,12 @@
-:root{--bg:#fff;--soft:#f3f6fb;--ink:#14213d;--muted:#5c6780;--line:#dde3ee;--accent:#1746d1;--on:#fff;--bad:#c02b3c;color-scheme:light}
+@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+:root{--bg:#fff;--soft:#f3f6fb;--ink:#14213d;--muted:#5c6780;--line:#dde3ee;--accent:#1746d1;--on:#fff;--bad:#c02b3c;color-scheme:light;
+ --font-body:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+ --font-head:'Bricolage Grotesque',var(--font-body);
+ --font-code:'JetBrains Mono',ui-monospace,Consolas,monospace}
 :root[data-theme=dark]{--bg:#0f1626;--soft:#17213a;--ink:#eef2fb;--muted:#9ca8c3;--line:#2b3856;--accent:#8aa8ff;--on:#0f1626;--bad:#ff8a96;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 var(--font-body)}
 header{display:flex;gap:8px;align-items:center;padding:16px 24px;border-bottom:1px solid var(--line)}
 header strong{margin-right:auto;font-size:1.4rem;font-weight:800}
 main{max-width:860px;margin:auto;padding:32px 20px}
@@ -149,5 +154,8 @@ button.round,.links button.round,.auth .main,.switch button{border-radius:5px!im
 .admin nav{left:auto;right:0;border-right:0;border-left:1px solid var(--line);transform:translateX(100%)}
 .admin nav.open{transform:none}
 }
-dialog pre{flex:1;min-height:0;padding:12px;background:var(--soft);border-radius:5px!important;font:13px/1.5 ui-monospace,Consolas,monospace;tab-size:2;text-align:left}
+dialog pre{flex:1;min-height:0;padding:12px;background:var(--soft);border-radius:5px!important;font:13px/1.5 var(--font-code);tab-size:2;text-align:left}
 dialog video{flex:1;min-height:0;width:100%;background:#000}
+
+/* headings and logo */
+h1,h2,h3,h4,header strong,footer strong,.admin nav strong,.topbar strong{font-family:var(--font-head);letter-spacing:-.01em}

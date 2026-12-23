@@ -247,7 +247,7 @@ function Files({ me, run }) {
         start={() => confirm(`Delete ${f.name}?`) && (() => api('/files/' + f.id, 'DELETE'))}>Delete</Act>
     </li>)}</ul>
     {view && <dialog ref={d => d && !d.open && d.showModal()} onClose={close}>
-      <div className="bar"><strong>{view.name}</strong><button onClick={e => e.target.closest('dialog').close()}>Close</button></div>
+      <div className="bar"><strong>{view.name}</strong><button type="button" aria-label="Close" title="Close" onClick={e => e.target.closest('dialog').close()}><Icon name="xmark" /></button></div>
       {view.html !== undefined ? <iframe sandbox="" srcDoc={view.html} title={view.name} />
         : view.text !== undefined ? <pre><code>{view.text}</code></pre>
         : view.type === 'application/pdf' ? <iframe src={view.url} title={view.name} />
