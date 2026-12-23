@@ -151,17 +151,29 @@ function Pay({ me, run, back }) {
 function Files({ me, run }) {
   const [paying, setPaying] = useState(false);
   const [view, setView] = useState(null);
+  const [uploading, setUploading] = useState(false), [message, setMessage] = useState('');
+  // the success message disappears by itself after 4 seconds
+  useEffect(() => {
+    if (!message) return;
+    const timer = setTimeout(() => setMessage(''), 4000);
+    return () => clearTimeout(timer);
+  }, [message]);
   const open = f => run(async () => {
     const type = typeOf(f.name), blob = await api('/files/' + f.id);
     setView(type === 'text/plain' ? { name: f.name, text: await blob.text() }
       : { name: f.name, type, url: URL.createObjectURL(new Blob([blob], { type })) });
   });
   const close = () => { if (view.url) URL.revokeObjectURL(view.url); setView(null); };
-  const upload = e => {
+  const upload = async e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
     const data = new FormData(); data.append('file', f);
-    run(() => api('/files', 'POST', data));
+    setUploading(true); setMessage('');
+    await run(async () => {
+      await api('/files', 'POST', data);
+      setMessage(`${f.name} uploaded successfully`);
+    });
+    setUploading(false);
   };
   const download = f => run(async () => {
     const url = URL.createObjectURL(await api('/files/' + f.id));
@@ -170,10 +182,13 @@ function Files({ me, run }) {
   });
   if (paying) return <Pay me={me} run={run} back={() => setPaying(false)} />;
   return <>
+    {message && <p className="toast" role="status"><Icon name="circle-check" /> {message}</p>}
     {me.name && <h2>Hello, {me.name}</h2>}
     <Vault used={me.used} limit={me.limit} />
     <div className="actions">
-      <label className="main upload">Upload a document<input type="file" onChange={upload} /></label>
+      <label className="main upload" aria-busy={uploading}>
+        <Icon name={uploading ? 'spinner fa-spin' : 'upload'} /> {uploading ? 'Uploading…' : 'Upload a document'}
+        <input type="file" onChange={upload} disabled={uploading} /></label>
       {me.plan === 'free' && me.role !== 'admin' && <button onClick={() => setPaying(true)}>Upgrade to {me.pro_mb} MB</button>}
     </div>
     <h3>Your files ({me.files.length})</h3>
