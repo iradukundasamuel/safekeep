@@ -58,12 +58,22 @@ function Contact({ phone }) {
 
 function Auth({ done, joining }) {
   const [join, setJoin] = useState(joining), [error, setError] = useState('');
+  const [busy, setBusy] = useState(false), [slow, setSlow] = useState(false);
+  // after 5 seconds, explain the wait: a sleeping server takes about a minute to start
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const timer = setTimeout(() => setSlow(true), 5000);
+    return () => clearTimeout(timer);
+  }, [busy]);
   const submit = async e => {
-    e.preventDefault(); setError('');
+    e.preventDefault();
+    if (busy) return;
+    setError(''); setBusy(true);
     try {
       const r = await api(join ? '/register' : '/login', 'POST', Object.fromEntries(new FormData(e.target)));
-      localStorage.token = r.token; done();
+      localStorage.token = r.token; await done();
     } catch (x) { setError(x.message); }
+    setBusy(false);
   };
   return <div className="auth">
     <h1>Your papers, kept safe.</h1>
@@ -74,8 +84,10 @@ function Auth({ done, joining }) {
       {join && <><label>Country<input name="country" required /></label>
         <label>Phone number<input name="phone" type="tel" placeholder="+250 7XX XXX XXX" required /></label></>}
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="main">{join ? 'Create account' : 'Sign in'}</button>
-      <button type="button" className="link" onClick={() => setJoin(!join)}>
+      <button className="main" disabled={busy} aria-busy={busy}>
+        {busy ? (join ? 'Creating account…' : 'Signing in…') : join ? 'Create account' : 'Sign in'}</button>
+      {slow && <p role="status">The server is starting. This can take about a minute.</p>}
+      <button type="button" className="link" disabled={busy} onClick={() => setJoin(!join)}>
         {join ? 'I already have an account' : 'Create an account'}</button>
     </form>
   </div>;
@@ -299,7 +311,7 @@ function App() {
       {off && <p className="error" role="status">SafeKeep is turned off for now. Please try again later.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {page === 'contact' ? <Contact phone={phone} />
-        : !me ? (page === 'login' ? <Auth key={String(joining)} joining={joining} done={() => { setPage('home'); load(); }} /> : <Home start={start} />)
+        : !me ? (page === 'login' ? <Auth key={String(joining)} joining={joining} done={async () => { await load(); setPage('home'); }} /> : <Home start={start} />)
         : me.role === 'admin' ? null : <Files me={me} run={run} />}
     </main>
     <footer>
