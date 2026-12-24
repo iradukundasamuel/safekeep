@@ -1,0 +1,100 @@
+/* ==========================================================================
+   SafeKeep — Editorial design tokens
+   Paper-white surfaces · ink black type · one deep-red seal accent
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --bg: hsl(0 0% 98%);
+  --card: hsl(0 0% 100%);
+  --muted: hsl(0 0% 95%);
+  --muted-2: hsl(0 0% 92%);
+
+  /* type */
+  --fg: hsl(0 0% 7%);
+  --muted-fg: hsl(0 0% 33%);
+  --faint-fg: hsl(0 0% 52%);
+
+  /* lines */
+  --border: hsl(0 0% 90%);
+  --border-strong: hsl(0 0% 80%);
+
+  /* actions */
+  --primary: hsl(0 0% 7%);
+  --on-primary: hsl(0 0% 100%);
+  --accent: hsl(354 64% 33%);
+  --on-accent: hsl(0 0% 100%);
+  --accent-soft: hsl(354 64% 96%);
+  --accent-line: hsl(354 40% 86%);
+
+  /* status */
+  --ok: hsl(152 52% 27%);
+  --ok-soft: hsl(152 45% 95%);
+  --warn: hsl(32 78% 34%);
+  --warn-soft: hsl(38 90% 95%);
+  --bad: hsl(354 64% 33%);
+  --bad-soft: hsl(354 64% 96%);
+
+  /* shape */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 20px;
+
+  /* elevation */
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.1);
+  --shadow-lg: 0 40px 80px -50px rgba(0, 0, 0, 0.45);
+  --ring: hsl(0 0% 7% / 0.12);
+
+  /* type system */
+  --font-display: 'Playfair Display', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-body: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --tracking-tight: -0.02em;
+  --leading-body: 1.75;
+
+  /* layout */
+  --max: 1200px;
+  --gutter: clamp(1.15rem, 4vw, 2.5rem);
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+
+  /* paper grain */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
+}
+
+.dark {
+  color-scheme: dark;
+
+  --bg: hsl(0 0% 6%);
+  --card: hsl(0 0% 9%);
+  --muted: hsl(0 0% 12%);
+  --muted-2: hsl(0 0% 16%);
+
+  --fg: hsl(0 0% 96%);
+  --muted-fg: hsl(0 0% 72%);
+  --faint-fg: hsl(0 0% 58%);
+
+  --border: hsl(0 0% 18%);
+  --border-strong: hsl(0 0% 30%);
+
+  --primary: hsl(0 0% 96%);
+  --on-primary: hsl(0 0% 6%);
+  --accent: hsl(43 59% 44%);
+  --on-accent: hsl(0 0% 6%);
+  --accent-soft: hsl(43 40% 13%);
+  --accent-line: hsl(43 30% 26%);
+
+  --ok: hsl(152 45% 58%);
+  --ok-soft: hsl(152 30% 13%);
+  --warn: hsl(35 80% 62%);
+  --warn-soft: hsl(35 40% 14%);
+  --bad: hsl(354 60% 62%);
+  --bad-soft: hsl(354 35% 15%);
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 40px 80px -50px rgba(0, 0, 0, 0.9);
+  --ring: hsl(0 0% 96% / 0.18);
+}
