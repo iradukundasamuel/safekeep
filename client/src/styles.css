@@ -169,3 +169,34 @@ header .links{background:var(--night);border-left:1px solid #27345c;gap:8px}
 header .links button{border-radius:10px;padding:12px 14px}
 header .links .close{color:#fff}
 }
+/* phone menu: opens from the left */
+@media(max-width:700px){
+  header{z-index:20}  /* keeps the menu above the dark overlay */
+
+  header .burger{display:block;order:-1}  /* menu button on the left */
+
+  header .links{
+    left:0;right:auto;
+    width:min(280px,82vw);
+    border:0;border-right:1px solid #27345c;
+    background:var(--night);
+    transform:translateX(-100%);
+  }
+  header .links.open{transform:none}
+
+  header .links button,
+  header .links a{
+    color:#fff;
+    text-align:left;
+    text-decoration:none;
+    width:100%;
+    padding:12px 14px;
+  }
+  header .links button.cta,
+  header .links button.cta:hover:not(:disabled){
+    color:var(--night);
+    background:#fff;
+    text-align:center;
+  }
+  header .links .close{width:auto;align-self:flex-end}
+}
