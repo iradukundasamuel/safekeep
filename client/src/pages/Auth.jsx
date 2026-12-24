@@ -43,7 +43,7 @@ export default function Auth({ joining, onDone, demo }) {
   return (
     <div className="auth">
       <aside className="auth-aside">
-        <span className="brand" style={{ margin: 0, color: 'var(--on-primary)' }}>
+        <span className="brand" style={{ margin: 0, color: 'var(--on-ink)' }}>
           <img src="/logo.svg" alt="" />
           SafeKeep
         </span>

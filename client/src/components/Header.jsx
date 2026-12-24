@@ -30,58 +30,62 @@ export default function Header({ page, go, me, onAuth, onSignOut }) {
   };
 
   return (
-    <header className="masthead">
-      <div className="container masthead-inner">
-        <button type="button" className="brand" onClick={() => jump('home')} aria-label="SafeKeep home">
-          <img src="/logo.svg" alt="" />
-          <span>
-            SafeKeep
-            <small>Document vault</small>
-          </span>
-        </button>
-
-        <nav className="masthead-nav" aria-label="Main">
-          {items.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              className="nav-link"
-              aria-current={page === item.id ? 'page' : undefined}
-              onClick={() => jump(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
-
-        <div className="masthead-actions">
-          <ThemeToggle />
-          {me ? (
-            <button type="button" className="btn ghost sm desktop-only" onClick={onSignOut}>
-              <Icon name="right-from-bracket" /> Sign out
-            </button>
-          ) : (
-            <>
-              <button type="button" className="btn ghost sm desktop-only" onClick={() => onAuth(false)}>
-                Sign in
-              </button>
-              <button type="button" className="btn sm desktop-only" onClick={() => onAuth(true)}>
-                Create account
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            className="burger"
-            aria-label="Open menu"
-            aria-expanded={open}
-            onClick={() => setOpen(true)}
-          >
-            <Icon name="bars" />
+    <>
+      <header className="masthead">
+        <div className="container masthead-inner">
+          <button type="button" className="brand" onClick={() => jump('home')} aria-label="SafeKeep home">
+            <img src="/logo.svg" alt="" />
+            <span>
+              SafeKeep
+              <small>Document vault</small>
+            </span>
           </button>
-        </div>
-      </div>
 
+          <nav className="masthead-nav" aria-label="Main">
+            {items.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className="nav-link"
+                aria-current={page === item.id ? 'page' : undefined}
+                onClick={() => jump(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+
+          <div className="masthead-actions">
+            <ThemeToggle />
+            {me ? (
+              <button type="button" className="btn ghost sm desktop-only" onClick={onSignOut}>
+                <Icon name="right-from-bracket" /> Sign out
+              </button>
+            ) : (
+              <>
+                <button type="button" className="btn ghost sm desktop-only" onClick={() => onAuth(false)}>
+                  Sign in
+                </button>
+                <button type="button" className="btn sm desktop-only" onClick={() => onAuth(true)}>
+                  Create account
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="burger"
+              aria-label="Open menu"
+              aria-expanded={open}
+              onClick={() => setOpen(true)}
+            >
+              <Icon name="bars" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Rendered outside the header: its backdrop-filter would otherwise become
+          the containing block for this fixed drawer and clip it to the bar. */}
       {open && (
         <>
           <div className="drawer-scrim" onClick={() => setOpen(false)} />
@@ -132,6 +136,6 @@ export default function Header({ page, go, me, onAuth, onSignOut }) {
           </aside>
         </>
       )}
-    </header>
+    </>
   );
 }

@@ -29,6 +29,16 @@
   --accent-soft: hsl(354 64% 96%);
   --accent-line: hsl(354 40% 86%);
 
+  /* ink surfaces — deliberately never flip with the theme */
+  --ink: hsl(0 0% 7%);
+  --ink-2: hsl(0 0% 12%);
+  --on-ink: hsl(0 0% 100%);
+  --on-ink-strong: hsl(0 0% 100% / 0.82);
+  --on-ink-soft: hsl(0 0% 100% / 0.66);
+  --on-ink-faint: hsl(0 0% 100% / 0.45);
+  --on-ink-line: hsl(0 0% 100% / 0.16);
+  --on-ok: hsl(0 0% 100%);
+
   /* status */
   --ok: hsl(152 52% 27%);
   --ok-soft: hsl(152 45% 95%);
@@ -85,6 +95,15 @@
   --on-accent: hsl(0 0% 6%);
   --accent-soft: hsl(43 40% 13%);
   --accent-line: hsl(43 30% 26%);
+
+  --ink: hsl(0 0% 11%);
+  --ink-2: hsl(0 0% 16%);
+  --on-ink: hsl(0 0% 96%);
+  --on-ink-strong: hsl(0 0% 96% / 0.84);
+  --on-ink-soft: hsl(0 0% 96% / 0.68);
+  --on-ink-faint: hsl(0 0% 96% / 0.46);
+  --on-ink-line: hsl(0 0% 96% / 0.16);
+  --on-ok: hsl(0 0% 6%);
 
   --ok: hsl(152 45% 58%);
   --ok-soft: hsl(152 30% 13%);
