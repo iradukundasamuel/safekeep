@@ -71,19 +71,52 @@ function Vault({ used, limit }) {
 // Rwandan numbers starting with 0 need the 250 country code for WhatsApp
 const whatsapp = phone => 'https://wa.me/' + phone.replace(/\D/g, '').replace(/^0/, '250') + '?text=' + encodeURIComponent('Hello, I have a question about SafeKeep.');
 
+const Cards = ({ items }) => <div className="features">{items.map(([icon, title, text]) =>
+  <div key={title}><Icon name={icon} /><h3>{title}</h3><p>{text}</p></div>)}</div>;
+
 function Home({ start }) {
-  return <div className="home">
-    <h1>Keep your important documents in one safe place.</h1>
-    <p>SafeKeep stores your IDs, certificates and contracts online, so you can view or download them whenever you need them.</p>
-    <div className="actions">
-      <button className="main round" onClick={() => start(true)}>Create account</button>
-      <button className="round" onClick={() => start(false)}>Sign in</button>
-    </div>
-    <div className="features">
-      <div><h3>Upload</h3><p>Add your documents and see how much space each one uses.</p></div>
-      <div><h3>View any time</h3><p>Open PDFs, images and text files, or download any file.</p></div>
-      <div><h3>Grow when needed</h3><p>Start with free space and ask for an upgrade when it fills up.</p></div>
-    </div>
+  return <div className="landing">
+    <section className="band night"><div className="wrap intro">
+      <div>
+        <h1>Keep your important documents in one safe place.</h1>
+        <p>SafeKeep stores your IDs, certificates and contracts online, so you can view or download them whenever you need them.</p>
+        <div className="actions">
+          <button className="light round" onClick={() => start(true)}>Create account</button>
+          <button className="ghost round" onClick={() => start(false)}>Sign in</button>
+        </div>
+      </div>
+      <div className="safebox" aria-hidden="true">
+        <div className="lock"><Icon name="lock" /></div>
+        {[['id-card', 'National ID'], ['graduation-cap', 'Diploma'], ['file-signature', 'Work contract'], ['house', 'Land title']].map(([icon, name]) =>
+          <div className="doc" key={name}><Icon name={icon} /><span>{name}</span><Icon name="circle-check" /></div>)}
+      </div>
+    </div></section>
+    <section className="band"><div className="wrap">
+      <h2>Everything you need for your papers</h2>
+      <Cards items={[['cloud-arrow-up', 'Upload', 'Add one or several files at once, up to 5 MB together.'],
+        ['eye', 'View any time', 'Open PDFs, photos, videos, Word documents and code files, or download any file.'],
+        ['chart-simple', 'Grow when needed', 'See the space you use and ask for an upgrade when it fills up.']]} />
+    </div></section>
+    <section className="band sky"><div className="wrap">
+      <h2>What you can keep here</h2>
+      <Cards items={[['id-card', 'Personal papers', 'National ID, passport, driving permit and birth certificate.'],
+        ['graduation-cap', 'School and work', 'Diplomas, transcripts, your CV and employment contracts.'],
+        ['house', 'Home and business', 'Land titles, rental agreements, receipts and insurance papers.']]} />
+    </div></section>
+    <section className="band mint"><div className="wrap">
+      <h2>How it works</h2>
+      <ol className="steps">
+        <li><b>Create your account</b> with your name, email and phone number.</li>
+        <li><b>Upload your documents</b> from your phone or computer.</li>
+        <li><b>Open them when you need them</b> by signing in on any device.</li>
+      </ol>
+    </div></section>
+    <section className="band"><div className="wrap narrow">
+      <h2>Common questions</h2>
+      <details><summary>Which files can I upload?</summary><p>Any file, one or several at a time, up to 5 MB together, while you have space left. Photos may be made smaller before they are saved, so keep your originals.</p></details>
+      <details><summary>What happens when my space is full?</summary><p>Delete files you no longer need, or ask for an upgrade.</p></details>
+      <details><summary>How do I get help?</summary><p>Open the Contact us page to call or send a WhatsApp message.</p></details>
+    </div></section>
   </div>;
 }
 
@@ -121,7 +154,11 @@ function Auth({ done, joining }) {
   const field = (label, icon, props, extra) => <label>{label}
     <span className="field"><Icon name={icon} /><input {...props} />{extra}</span></label>;
   return <div className="auth">
-    <h1>Your papers, kept safe.</h1>
+    <aside className="night">
+      <div className="lock"><Icon name="shield-halved" /></div>
+      <h1>Your papers, kept safe.</h1>
+      <p>Sign in to reach your IDs, certificates and contracts from any device.</p>
+    </aside>
     <form onSubmit={submit}>
       <div className="switch">
         <button type="button" aria-pressed={!join} disabled={busy} onClick={() => pick(false)}>Sign in</button>
@@ -157,6 +194,8 @@ const typeOf = name => {
   const ext = name.split('.').pop().toLowerCase();
   return ext === 'docx' ? 'word' : CODE.includes(ext) ? 'text/plain' : TYPES[ext];
 };
+
+const LIMIT = 5 * 1024 * 1024; // the server enforces the same limit
 
 const NAMES = { pesapal: 'Pesapal', mtn: 'MTN MoMo', airtel: 'Airtel Money' };
 
@@ -195,6 +234,7 @@ function Files({ me, run }) {
   const [view, setView] = useState(null);
   const [uploading, setUploading] = useState(false);
   const cancel = useRef(null); // lets the Cancel button stop the upload
+  const [over, setOver] = useState(false); // a file is being dragged onto the upload box
   const open = f => async () => {
     const type = typeOf(f.name), blob = await api('/files/' + f.id);
     if (type === 'word') {
@@ -207,18 +247,21 @@ function Files({ me, run }) {
       : { name: f.name, type, url: URL.createObjectURL(new Blob([blob], { type })) });
   };
   const close = () => { if (view.url) URL.revokeObjectURL(view.url); setView(null); };
-  const upload = async e => {
-    const original = e.target.files[0]; e.target.value = '';
-    if (!original) return;
+  const send = async list => {
+    const picked = [...list];
+    if (!picked.length || uploading) return;
+    // the limit is for everything chosen together, measured before any photo is made smaller
+    const total = picked.reduce((n, f) => n + f.size, 0);
+    if (total > LIMIT) return run(async () => { throw new Error(`Those files are ${size(total)}. You can upload up to 5 MB at a time.`); });
     setUploading(true);
     const controller = cancel.current = new AbortController();
     let cancelled = false;
-    const f = await shrink(original);
-    const data = new FormData(); data.append('file', f);
+    const data = new FormData();
+    for (const f of picked) data.append('files', await shrink(f));
     await run(async () => {
       try { await api('/files', 'POST', data, controller.signal); }
       catch (x) { if (x.name !== 'AbortError') throw x; cancelled = true; }
-    }, () => cancelled ? 'Upload cancelled' : `${f.name} uploaded successfully` + (f.size < original.size ? ` (${size(original.size)} made ${size(f.size)})` : ''));
+    }, () => cancelled ? 'Upload cancelled' : picked.length > 1 ? `${picked.length} files uploaded` : `${picked[0].name} uploaded`);
     setUploading(false);
   };
   const download = f => async () => {
@@ -228,26 +271,33 @@ function Files({ me, run }) {
   };
   if (paying) return <Pay me={me} run={run} back={() => setPaying(false)} />;
   return <>
-    {me.name && <h2>Hello, {me.name}</h2>}
+    <div className="welcome night"><Icon name="vault" /><div>
+      <h2>{me.name ? `Hello, ${me.name}` : 'My documents'}</h2><p>Your documents are in your SafeKeep space.</p></div></div>
+    <div className="dash"><aside>
     <Vault used={me.used} limit={me.limit} />
-    <div className="actions">
-      <label className="main upload" aria-busy={uploading}>
-        <Icon name={uploading ? 'spinner fa-spin' : 'upload'} /> {uploading ? 'Uploading…' : 'Upload a document'}
-        <input type="file" onChange={upload} disabled={uploading} /></label>
+      <label className={over ? 'upload over' : 'upload'} aria-busy={uploading}
+        onDragOver={e => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); send(e.dataTransfer.files); }}>
+        <Icon name={uploading ? 'spinner fa-spin' : 'cloud-arrow-up'} />
+        <span>{uploading ? 'Uploading…' : 'Upload documents'}</span>
+        <small>Choose or drop files, 5 MB in total</small>
+        <input type="file" multiple disabled={uploading} onChange={e => { send([...e.target.files]); e.target.value = ''; }} /></label>
       {uploading && <button type="button" className="danger" onClick={() => cancel.current?.abort()}><Icon name="xmark" /> Cancel upload</button>}
       {me.plan === 'free' && me.role !== 'admin' && <button onClick={() => setPaying(true)}>Upgrade to {me.pro_mb} MB</button>}
-    </div>
+    </aside><section>
     <h3>Your files ({me.files.length})</h3>
     {!me.files.length && <p>No documents yet. Upload your first one above.</p>}
     <ul>{me.files.map(f => <li key={f.id}>
+      <b className="kind"><Icon name={/^image/.test(typeOf(f.name)) ? 'image' : /^video/.test(typeOf(f.name)) ? 'film' : 'file-lines'} /></b>
       <div><strong>{f.name}</strong><span>{size(f.size)}, added {new Date(f.created_at).toLocaleDateString()}</span></div>
       {typeOf(f.name) && <Act run={run} icon="eye" busy="Opening…" start={() => open(f)}>View</Act>}
       <Act run={run} icon="download" busy="Downloading…" done={`${f.name} downloaded`} start={() => download(f)}>Download</Act>
       <Act run={run} icon="trash" className="danger" busy="Deleting…" done={`${f.name} deleted`}
         start={() => confirm(`Delete ${f.name}?`) && (() => api('/files/' + f.id, 'DELETE'))}>Delete</Act>
     </li>)}</ul>
+    </section></div>
     {view && <dialog ref={d => d && !d.open && d.showModal()} onClose={close}>
-      <div className="bar"><strong>{view.name}</strong><button type="button" aria-label="Close" title="Close" onClick={e => e.target.closest('dialog').close()}><Icon name="xmark" /></button></div>
+      <div className="bar"><strong>{view.name}</strong><button onClick={e => e.target.closest('dialog').close()}>Close</button></div>
       {view.html !== undefined ? <iframe sandbox="" srcDoc={view.html} title={view.name} />
         : view.text !== undefined ? <pre><code>{view.text}</code></pre>
         : view.type === 'application/pdf' ? <iframe src={view.url} title={view.name} />
@@ -316,7 +366,7 @@ function Admin({ me, data, run, error, children }) {
     {error && <p className="error" role="alert">{error}</p>}
     {tab === 'Overview' && <div className="features">
       {[['Users', data.users.length], ['Stored', size(total)], ['Files', data.users.reduce((n, u) => n + Number(u.count), 0)], ['Waiting for upgrade', waiting.length]]
-        .map(([label, value]) => <div key={label}><h2>{value}</h2><p>{label}</p></div>)}
+        .map(([label, value], i) => <div key={label}><Icon name={['users', 'database', 'file', 'clock'][i]} /><h2>{value}</h2><p>{label}</p></div>)}
     </div>}
     {tab === 'Storage limits' && <Form className="actions" run={run} label="Save limits" busy="Saving…" done="Storage limits saved"
       task={d => api('/admin/settings', 'PUT', { free_mb: +d.get('free'), pro_mb: +d.get('pro') })}>
@@ -379,8 +429,6 @@ function App() {
   const start = join => { setJoining(join); setPage('login'); };
   const [off, setOff] = useState(false);
   useEffect(() => { api('/contact').then(c => { setOff(!c.enabled); setPhone(c.phone); }).catch(() => {}); }, [me, page]);
-  const [dark, setDark] = useState(localStorage.theme === 'dark');
-  useEffect(() => { document.documentElement.dataset.theme = localStorage.theme = dark ? 'dark' : 'light'; }, [dark]);
   const out = () => { localStorage.removeItem('token'); setMe(null); setAdmin(null); setError(''); setPage('home'); };
   const load = async () => {
     try {
@@ -414,9 +462,8 @@ function App() {
   const toast = note && <p className={note.bad ? 'toast bad' : 'toast'} role="status">
     <Icon name={note.bad ? 'circle-exclamation' : 'circle-check'} /> {note.text}</p>;
   const signOut = () => { out(); notify('You are signed out'); };
-  const theme = <button onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} /> {dark ? 'Light mode' : 'Dark mode'}</button>;
   if (me?.role === 'admin' && admin) return <>{toast}<Admin me={me} data={admin} run={run} error={error}>
-    {theme}<button onClick={signOut}><Icon name="right-from-bracket" /> Sign out</button>
+    <button onClick={signOut}><Icon name="right-from-bracket" /> Sign out</button>
   </Admin></>;
   return <>
     {toast}
@@ -426,10 +473,10 @@ function App() {
       {menu && <div className="backdrop" onClick={() => setMenu(false)} />}
       <nav aria-label="Main" className={menu ? 'links open' : 'links'} onClick={e => e.target.closest('button') && setMenu(false)}>
         <button type="button" className="close" aria-label="Close menu"><Icon name="xmark" /></button>
-        <button className="link" onClick={() => setPage('home')}><Icon name="house" /> {me ? 'My space' : 'Home'}</button>
-        <button className="link" onClick={() => setPage('contact')}><Icon name="phone" /> Contact us</button>
+        <button className="link" aria-current={page === 'home' ? 'page' : undefined} onClick={() => setPage('home')}><Icon name="house" /> {me ? 'My space' : 'Home'}</button>
+        <button className="link" aria-current={page === 'contact' ? 'page' : undefined} onClick={() => setPage('contact')}><Icon name="phone" /> Contact us</button>
         {!me && <button className="round" onClick={() => start(false)}><Icon name="right-to-bracket" /> Sign in</button>}
-        {theme}
+        {!me && <button className="cta" onClick={() => start(true)}><Icon name="user-plus" /> Create account</button>}
         {me && <button onClick={signOut}><Icon name="right-from-bracket" /> Sign out</button>}
       </nav>
     </header>
