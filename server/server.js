@@ -4,7 +4,10 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
 import rateLimit from 'express-rate-limit';
-import { readFileSync } from 'node:fs';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { readFileSync, mkdirSync, unlinkSync, existsSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import payments from './payments.js';
 
@@ -45,6 +48,8 @@ const app = express();
 app.set('trust proxy', 1); // Render sits in front of the app
 app.use(express.json());
 app.use(express.static(path.join(HERE, '../client/dist')));
+app.use(helmet());
+app.use(cookieParser());
 app.get('/healthz', (req, res) => res.send('ok'));
 
 // files that search engines read; the address comes from the host, so it is never typed here
@@ -58,15 +63,33 @@ const slow = rateLimit({ windowMs: 15 * 60000, limit: 30 });
 const stamp = u => u.role === 'admin' ? u.password.slice(-12) : undefined;
 const token = u => ({ token: jwt.sign({ id: u.id, v: stamp(u) }, E.JWT_SECRET, { expiresIn: '1d' }) });
 
+const FILE_ROOT = path.resolve(E.UPLOAD_DIR || path.join(HERE, '../storage/uploads'));
+mkdirSync(FILE_ROOT, { recursive: true, mode: 0o700 });
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: E.NODE_ENV === 'production',
+  sameSite: 'lax',
+  maxAge: 24 * 60 * 60 * 1000,
+  path: '/'
+};
+const setAuthCookie = (res, u) => {
+  res.cookie('auth', jwt.sign({ id: u.id, v: stamp(u) }, E.JWT_SECRET, { expiresIn: '1d' }), cookieOptions);
+};
+
 app.post('/api/register', slow, async (req, res) => {
   if (!await enabled()) throw fail(503, OFF);
   const { name = '', email = '', password = '', country = '', phone = '' } = req.body;
-  if (name.trim().length < 2 || name.length > 100 || !/^\S+@\S+\.\S+$/.test(email) || password.length < 8 || !country.trim() || !/^\+?[\d\s-]{7,20}$/.test(phone))
-    throw fail(400, 'Enter your names, a valid email, a password of 8+ characters, country and phone number');
+  const pw = String(password);
+  if (name.trim().length < 2 || name.length > 100 || !/^\S+@\S+\.\S+$/.test(email) ||
+      pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw) ||
+      !country.trim() || !/^\+?[\d\s-]{7,20}$/.test(phone))
+    throw fail(400, 'Use 12+ characters with uppercase, lowercase and a number, plus valid account details');
   try {
     const r = await q('INSERT INTO users(name,email,password,country,phone) VALUES(?,?,?,?,?)',
-      [name.trim(), email.toLowerCase(), await bcrypt.hash(password, 12), country.trim(), phone]);
-    res.json(token({ id: r.insertId }));
+      [name.trim(), String(email).toLowerCase(), await bcrypt.hash(pw, 12), country.trim(), phone]);
+    const u = { id: r.insertId }; setAuthCookie(res, u);
+    res.json(token(u));
   } catch (e) { throw e.code === 'ER_DUP_ENTRY' ? fail(409, 'That email already has an account') : e; }
 });
 
@@ -75,18 +98,25 @@ app.post('/api/login', slow, async (req, res) => {
   if (!u || !(await bcrypt.compare(String(req.body.password), u.password))) throw fail(401, 'Wrong email or password');
   if (u.blocked) throw fail(403, 'This account is blocked');
   if (u.role !== 'admin' && !await enabled()) throw fail(503, OFF);
+  setAuthCookie(res, u);
   res.json(token(u));
 });
 
-app.get('/api/contact', async (req, res) =>
-  res.json((await q('SELECT contact_phone AS phone, enabled FROM settings WHERE id=1'))[0]));
+app.post('/api/logout', (req, res) => {
+  res.clearCookie('auth', { httpOnly: true, sameSite: 'lax', secure: E.NODE_ENV === 'production', path: '/' });
+  res.json({ ok: true });
+});
 
-const pay = await payments(app, q, fail, slow);
-pay.open();
+app.get('/api/contact', async (req, res) => {
+  const [contact] = await q('SELECT contact_phone AS phone, enabled FROM settings WHERE id=1');
+  res.json({ phone: contact?.phone || '', enabled: !!contact?.enabled });
+});
 
 app.use('/api', async (req, res, next) => {
   let id, v;
-  try { ({ id, v } = jwt.verify(req.headers.authorization?.slice(7), E.JWT_SECRET)); }
+  const header = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
+  const signed = header || req.cookies.auth;
+  try { ({ id, v } = jwt.verify(signed || '', E.JWT_SECRET)); }
   catch { throw fail(401, 'Please sign in'); }
   [req.user] = await q('SELECT * FROM users WHERE id=?', [id]);
   if (!req.user || req.user.blocked) throw fail(401, 'Account unavailable');
@@ -96,34 +126,70 @@ app.use('/api', async (req, res, next) => {
 });
 
 app.get('/api/me', async (req, res) => {
-  const { password, ...u } = req.user;
   const s = await settings();
-  res.json({ ...u, limit: limitMb(u, s) * MB, used: await used(u.id), pro_mb: s.pro_mb,
-    files: await q('SELECT id,name,size,created_at FROM files WHERE user_id=? ORDER BY id DESC', [u.id]) });
+  const files = await q('SELECT id,name,size,created_at FROM files WHERE user_id=? ORDER BY created_at DESC, id DESC', [req.user.id]);
+  const usedBytes = files.reduce((total, file) => total + Number(file.size), 0);
+  res.json({
+    id: req.user.id,
+    name: req.user.name,
+    email: req.user.email,
+    role: req.user.role,
+    plan: req.user.plan,
+    country: req.user.country,
+    phone: req.user.phone,
+    blocked: !!req.user.blocked,
+    upgrade_requested: !!req.user.upgrade_requested,
+    used: usedBytes,
+    limit: limitMb(req.user, s),
+    pro_mb: s.pro_mb,
+    files,
+  });
 });
 
-const MAX_FILE_MB = 5; // one file at a time is held in memory, then saved in MySQL
+const MAX_FILE_MB = 5;
 app.post('/api/files', async (req, res, next) => {
   const max = Math.min(limitMb(req.user, await settings()) * MB - await used(req.user.id), MAX_FILE_MB * MB);
   if (max <= 0) throw fail(413, 'Your storage is full');
-  multer({ storage: multer.memoryStorage(), limits: { fileSize: max, files: 1 } }).single('file')(req, res, e =>
-    next(e?.code === 'LIMIT_FILE_SIZE' ? fail(413, `The file is too big. You can add up to ${(max / MB).toFixed(1)} MB`) : e));
+  const dir = path.join(FILE_ROOT, String(req.user.id));
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const upload = multer({
+    storage: multer.diskStorage({
+      destination: dir,
+      filename: (req, file, cb) => cb(null, `${Date.now()}-${randomBytes(16).toString('hex')}`)
+    }),
+    limits: { fileSize: MAX_FILE_MB * MB, files: 20, parts: 25 }
+  }).array('files', 20);
+  upload(req, res, e => next(e?.code === 'LIMIT_FILE_SIZE'
+    ? fail(413, `The files are too big. You can upload up to ${(MAX_FILE_MB).toFixed(0)} MB at a time`)
+    : e));
 }, async (req, res) => {
-  const f = req.file;
-  if (!f) throw fail(400, 'Choose a file');
+  const files = req.files || [];
+  if (!files.length) throw fail(400, 'Choose at least one file');
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (total > MAX_FILE_MB * MB) {
+    files.forEach(f => existsSync(f.path) && unlinkSync(f.path));
+    throw fail(413, 'The files are too big. You can upload up to 5 MB at a time');
+  }
   const c = await db.getConnection();
   try {
     await c.beginTransaction();
-    // lock the user row so two uploads at once cannot pass the limit
     await c.query('SELECT id FROM users WHERE id=? FOR UPDATE', [req.user.id]);
-    if (await used(req.user.id, c) + f.size > limitMb(req.user, await settings()) * MB) throw fail(413, 'Not enough space for this file');
-    const name = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 255);
-    const [r] = await c.query("INSERT INTO files(user_id,name,`stored`,size) VALUES(?,?,'',?)", [req.user.id, name, f.size]);
-    await c.execute('INSERT INTO file_data(file_id,data) VALUES(?,?)', [r.insertId, f.buffer]);
+    const alreadyUsed = await used(req.user.id, c);
+    const allowed = limitMb(req.user, await settings()) * MB;
+    if (alreadyUsed + total > allowed) throw fail(413, 'Not enough space for these files');
+
+    for (const f of files) {
+      const name = Buffer.from(f.originalname, 'latin1').toString('utf8').slice(0, 255);
+      const stored = path.relative(FILE_ROOT, f.path).replace(/\\/g, '/');
+      await c.query('INSERT INTO files(user_id,name,`stored`,size) VALUES(?,?,?,?)', [req.user.id, name, stored, f.size]);
+    }
     await c.commit();
-    res.json({ ok: true });
-  } catch (e) { await c.rollback(); throw e; }
-  finally { c.release(); }
+    res.json({ ok: true, count: files.length });
+  } catch (e) {
+    await c.rollback();
+    files.forEach(f => existsSync(f.path) && unlinkSync(f.path));
+    throw e;
+  } finally { c.release(); }
 });
 
 const own = async req => {
@@ -133,13 +199,15 @@ const own = async req => {
 };
 app.get('/api/files/:id', async (req, res) => {
   const f = await own(req);
-  const [d] = await q('SELECT data FROM file_data WHERE file_id=?', [f.id]);
-  if (!d) throw fail(404, 'File not found');
-  res.attachment(f.name).send(d.data);
+  const absolute = path.resolve(FILE_ROOT, f.stored);
+  if (!absolute.startsWith(FILE_ROOT + path.sep) || !existsSync(absolute)) throw fail(404, 'File not found');
+  res.attachment(f.name).sendFile(absolute);
 });
 app.delete('/api/files/:id', async (req, res) => {
   const f = await own(req);
+  const absolute = path.resolve(FILE_ROOT, f.stored);
   await q('DELETE FROM files WHERE id=?', [f.id]);
+  if (absolute.startsWith(FILE_ROOT + path.sep) && existsSync(absolute)) unlinkSync(absolute);
   res.json({ ok: true });
 });
 pay.secure();
@@ -193,7 +261,11 @@ app.put('/api/admin/users/:id', async (req, res) => {
   res.json({ ok: true });
 });
 app.delete('/api/admin/users/:id', async (req, res) => {
-  await q("DELETE FROM users WHERE id=? AND role='user'", [req.params.id]);
+  const [u] = await q("SELECT id FROM users WHERE id=? AND role='user'", [req.params.id]);
+  if (!u) throw fail(404, 'User not found');
+  await q('DELETE FROM users WHERE id=?', [u.id]);
+  const dir = path.resolve(FILE_ROOT, String(u.id));
+  if (dir.startsWith(FILE_ROOT + path.sep) && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
   res.json({ ok: true });
 });
 

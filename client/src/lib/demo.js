@@ -421,27 +421,8 @@ export async function demoRequest(url, method = 'GET', body) {
       u => u.email.toLowerCase() === String(data.email || '').toLowerCase(),
     );
 
-    // Demo mode stays frictionless: an unknown email opens a fresh sample account.
-    if (!found) {
-      const created = {
-        id: uid(),
-        name: String(data.email || 'Guest').split('@')[0].replace(/[._-]/g, ' '),
-        email: data.email,
-        password: data.password,
-        role: 'user',
-        plan: 'free',
-        country: 'Rwanda',
-        phone: '+250 788 000 000',
-        custom_mb: null,
-        blocked: false,
-        upgrade_requested: false,
-        paid: '',
-        files: [],
-      };
-      state.users.push(created);
-      save(state);
-      localStorage.setItem('token', 'demo:' + created.id);
-      return { token: 'demo:' + created.id };
+    if (!found || found.password !== String(data.password || '')) {
+      fail('Wrong email or password');
     }
 
     if (found.blocked) fail('This account has been blocked. Please contact support.');

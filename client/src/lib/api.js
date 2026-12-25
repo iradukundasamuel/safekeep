@@ -34,6 +34,9 @@ export async function api(url, method = 'GET', body, signal) {
     });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
+    if (url === '/login' || url === '/register') {
+      throw new Error('Cannot reach the server. Check your connection and try again.');
+    }
     enterDemo();
     return demoRequest(url, method, body);
   }
@@ -42,6 +45,9 @@ export async function api(url, method = 'GET', body, signal) {
 
   // A static host answers /api/* with the app shell — treat it as unreachable.
   if (type.includes('text/html')) {
+    if (url === '/login' || url === '/register') {
+      throw new Error('Authentication service is unavailable');
+    }
     enterDemo();
     return demoRequest(url, method, body);
   }
@@ -56,7 +62,7 @@ export async function api(url, method = 'GET', body, signal) {
     } catch {
       /* not JSON */
     }
-    if (!parsed && res.status >= 500) {
+    if (!parsed && res.status >= 500 && url !== '/login' && url !== '/register') {
       enterDemo();
       return demoRequest(url, method, body);
     }

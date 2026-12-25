@@ -130,8 +130,8 @@ export default function App() {
         <div className="demo-bar">
           <span className="dot" />
           <span>
-            Demo mode — the API is unreachable, so you are seeing sample data. Sign in with any
-            email and password.
+            Demo mode — the API is unreachable, so you are seeing sample data. Sign in with a
+            demo account or <strong>demo@safekeep.rw</strong> / <strong>demo1234</strong>.
           </span>
           <button type="button" onClick={exitDemo}>
             Exit demo

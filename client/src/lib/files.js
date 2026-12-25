@@ -62,7 +62,7 @@ export const LIMIT = 5 * 1024 * 1024; // the server enforces the same limit
 
 // Makes photos smaller before upload; other files are sent exactly as they are.
 export async function shrink(file) {
-  if (!['image/jpeg', 'image/webp'].includes(file.type)) return file;
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return file;
   try {
     const image = await createImageBitmap(file);
     const scale = Math.min(1, 2000 / Math.max(image.width, image.height));
@@ -71,10 +71,12 @@ export async function shrink(file) {
       height: Math.round(image.height * scale),
     });
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise(done => canvas.toBlob(done, file.type, 0.8));
-    return blob && blob.type === file.type && blob.size < file.size
-      ? new File([blob], file.name, { type: file.type })
-      : file;
+    const outputType = file.type === 'image/png' ? 'image/webp' : file.type;
+    const blob = await new Promise(done => canvas.toBlob(done, outputType, 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const extension = outputType === 'image/webp' ? '.webp' : '';
+    const name = extension ? file.name.replace(/\.[^.]+$/, '') + extension : file.name;
+    return new File([blob], name, { type: blob.type });
   } catch {
     return file;
   }

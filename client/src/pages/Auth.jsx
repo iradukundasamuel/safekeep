@@ -135,9 +135,9 @@ export default function Auth({ joining, onDone, demo }) {
                 className="input"
                 name="password"
                 type={show ? 'text' : 'password'}
-                minLength={join ? 8 : 1}
+                minLength={join ? 12 : 1}
                 autoComplete={join ? 'new-password' : 'current-password'}
-                placeholder={join ? 'At least 8 characters' : 'Your password'}
+                placeholder={join ? 'At least 12 characters' : 'Your password'}
                 required
               />
               <button
@@ -200,9 +200,9 @@ export default function Auth({ joining, onDone, demo }) {
             <p className="notice" role="note">
               <Icon name="circle-info" />
               <span>
-                Demo mode is on. Sign in with any email and password, or use{' '}
-                <strong>admin@safekeep.rw</strong> / <strong>admin1234</strong> for the admin
-                console.
+                Demo mode is on. Use an existing demo account, or use{' '}
+                <strong>demo@safekeep.rw</strong> / <strong>demo1234</strong>. Administrators can use{' '}
+                <strong>admin@safekeep.rw</strong> / <strong>admin1234</strong>.
               </span>
             </p>
           )}
