@@ -250,51 +250,6 @@
   background: var(--muted);
 }
 
-/* ---------- demo banner ---------- */
-
-.demo-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.55rem var(--gutter);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 0.8125rem;
-  font-weight: 500;
-}
-
-.demo-bar .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-@keyframes pulse {
-  50% {
-    opacity: 0.25;
-  }
-}
-
-.demo-bar button {
-  margin-left: auto;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-size: 0.75rem;
-  cursor: pointer;
-  opacity: 0.9;
-}
-
-.demo-bar button:hover {
-  opacity: 1;
-  background: hsl(0 0% 100% / 0.12);
-}
-
 /* ---------- toast ---------- */
 
 .toast-wrap {

@@ -1,24 +1,5 @@
-import { demoOn, demoRequest, setDemoOn } from './demo';
-
-let listener = () => {};
-
-export const onDemoChange = fn => {
-  listener = fn;
-};
-
-const enterDemo = () => {
-  setDemoOn(true);
-  listener();
-};
-
-/**
- * Talks to the production API at /api.
- * If the backend cannot be reached, the request is served by the demo backend
- * so the interface never dead-ends. Real API always wins when it answers.
- */
+/** Calls the real SafeKeep backend only. */
 export async function api(url, method = 'GET', body, signal) {
-  if (demoOn()) return demoRequest(url, method, body);
-
   const form = body instanceof FormData;
   let res;
 
@@ -34,37 +15,23 @@ export async function api(url, method = 'GET', body, signal) {
     });
   } catch (err) {
     if (err.name === 'AbortError') throw err;
-    if (url === '/login' || url === '/register') {
-      throw new Error('Cannot reach the server. Check your connection and try again.');
-    }
-    enterDemo();
-    return demoRequest(url, method, body);
+    throw new Error('Cannot reach the server. Check your connection and try again.');
   }
 
   const type = res.headers.get('content-type') || '';
 
-  // A static host answers /api/* with the app shell — treat it as unreachable.
   if (type.includes('text/html')) {
-    if (url === '/login' || url === '/register') {
-      throw new Error('Authentication service is unavailable');
-    }
-    enterDemo();
-    return demoRequest(url, method, body);
+    throw new Error('Authentication service is unavailable');
   }
 
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     let message = 'Request failed';
-    let parsed = null;
     try {
-      parsed = JSON.parse(text);
+      const parsed = JSON.parse(text);
       message = parsed.error || message;
     } catch {
-      /* not JSON */
-    }
-    if (!parsed && res.status >= 500 && url !== '/login' && url !== '/register') {
-      enterDemo();
-      return demoRequest(url, method, body);
+      /* Keep the default message for non-JSON responses. */
     }
     throw new Error(message);
   }

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon';
 import { api } from '../lib/api';
 
-export default function Auth({ joining, onDone, demo }) {
+export default function Auth({ joining, onDone }) {
   const [join, setJoin] = useState(!!joining);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -188,24 +188,6 @@ export default function Auth({ joining, onDone, demo }) {
             <Icon name={busy ? 'spinner' : join ? 'user-plus' : 'right-to-bracket'} spin={busy} />
             {busy ? (join ? 'Creating account…' : 'Signing in…') : join ? 'Create account' : 'Sign in'}
           </button>
-
-          {slow && (
-            <p className="notice" role="status">
-              <Icon name="clock" />
-              <span>The server is starting. This can take about a minute.</span>
-            </p>
-          )}
-
-          {demo && (
-            <p className="notice" role="note">
-              <Icon name="circle-info" />
-              <span>
-                Demo mode is on. Use an existing demo account, or use{' '}
-                <strong>demo@safekeep.rw</strong> / <strong>demo1234</strong>. Administrators can use{' '}
-                <strong>admin@safekeep.rw</strong> / <strong>admin1234</strong>.
-              </span>
-            </p>
-          )}
         </form>
       </div>
     </div>

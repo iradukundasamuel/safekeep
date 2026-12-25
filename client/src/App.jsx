@@ -8,8 +8,7 @@ import Contact from './pages/Contact';
 import Auth from './pages/Auth';
 import Dashboard from './pages/Dashboard';
 import Admin from './pages/Admin';
-import { api, onDemoChange } from './lib/api';
-import { demoOn, resetDemo, setDemoOn } from './lib/demo';
+import { api } from './lib/api';
 
 export default function App() {
   const [me, setMe] = useState(null);
@@ -20,7 +19,6 @@ export default function App() {
   const [phone, setPhone] = useState('');
   const [off, setOff] = useState(false);
   const [notes, setNotes] = useState([]);
-  const [demo, setDemo] = useState(demoOn());
   const [booting, setBooting] = useState(() => Boolean(localStorage.getItem('token')));
   const timers = useRef([]);
 
@@ -34,10 +32,6 @@ export default function App() {
   }, []);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
-
-  useEffect(() => {
-    onDemoChange(() => setDemo(true));
-  }, []);
 
   const signOut = useCallback(() => {
     localStorage.removeItem('token');
@@ -98,12 +92,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const exitDemo = () => {
-    resetDemo();
-    setDemoOn(false);
-    window.location.reload();
-  };
-
   if (booting) {
     return (
       <div style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', gap: '1rem' }}>
@@ -125,19 +113,6 @@ export default function App() {
   return (
     <div className="app">
       <ToastStack items={notes} />
-
-      {demo && (
-        <div className="demo-bar">
-          <span className="dot" />
-          <span>
-            Demo mode — the API is unreachable, so you are seeing sample data. Sign in with a
-            demo account or <strong>demo@safekeep.rw</strong> / <strong>demo1234</strong>.
-          </span>
-          <button type="button" onClick={exitDemo}>
-            Exit demo
-          </button>
-        </div>
-      )}
 
       <Header
         page={page}
@@ -166,7 +141,6 @@ export default function App() {
           <Auth
             key={String(joining)}
             joining={joining}
-            demo={demo}
             onDone={async message => {
               await load();
               setPage('home');
