@@ -1,9 +1,15 @@
 {
   "name": "safekeep",
   "private": true,
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "build": "npm install --prefix server && npm install --prefix client --include=dev && npm run build --prefix client",
     "start": "node --env-file-if-exists=server/.env server/server.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "helmet": "^9.0.0"
   }
 }
