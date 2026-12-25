@@ -112,6 +112,10 @@ app.get('/api/contact', async (req, res) => {
   res.json({ phone: contact?.phone || '', enabled: !!contact?.enabled });
 });
 
+const pay = await payments(app, q, fail, slow);
+pay.open();
+pay.secure();
+
 app.use('/api', async (req, res, next) => {
   let id, v;
   const header = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : '';
@@ -210,8 +214,6 @@ app.delete('/api/files/:id', async (req, res) => {
   if (absolute.startsWith(FILE_ROOT + path.sep) && existsSync(absolute)) unlinkSync(absolute);
   res.json({ ok: true });
 });
-pay.secure();
-
 app.use('/api/admin', (req, res, next) => { if (req.user.role !== 'admin') throw fail(403, 'Admins only'); next(); });
 app.get('/api/admin', async (req, res) => {
   const s = await settings();
