@@ -1,16 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon';
 import Modal from '../components/Modal';
 import { Act, Form } from '../components/Action';
 import { api } from '../lib/api';
 import { money } from '../lib/format';
 
-const NAMES = { pesapal: 'Pesapal', mtn: 'MTN Mobile Money', airtel: 'Airtel Money' };
-
 export default function Pay({ me, run, onClose }) {
   const [info, setInfo] = useState(null);
   const [status, setStatus] = useState('');
   const [loadError, setLoadError] = useState('');
+  const checking = useRef(false);
 
   const refresh = async () => {
     setLoadError('');
@@ -32,10 +31,35 @@ export default function Pay({ me, run, onClose }) {
   const pay = async data => {
     const result = await api('/pay', 'POST', Object.fromEntries(data));
     if (result.url) window.location.href = result.url;
-    else await refresh();
+    else {
+      setStatus(result.status || 'pending');
+      await refresh();
+    }
   };
 
   const last = info?.last;
+
+  useEffect(() => {
+    if (last?.provider !== 'getpaid' || last.status !== 'pending') return undefined;
+    const timer = setInterval(async () => {
+      if (checking.current) return;
+      checking.current = true;
+      try {
+        const result = await api(`/pay/${last.id}/check`, 'POST');
+        setStatus(result.status);
+        const paymentInfo = await api('/pay');
+        setInfo({ ...paymentInfo, methods: Array.isArray(paymentInfo.methods) ? paymentInfo.methods : [] });
+        if (result.status === 'succeeded') await run(async () => {});
+      } catch {
+        // A temporary provider/network error should not interrupt the payer's prompt.
+      } finally {
+        checking.current = false;
+      }
+    }, 4000);
+    return () => clearInterval(timer);
+    // Poll the current pending payment until the server confirms a terminal state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.id, last?.provider, last?.status]);
 
   return (
     <Modal open onClose={onClose} title="Upgrade your space">
@@ -82,8 +106,8 @@ export default function Pay({ me, run, onClose }) {
               run={run}
               task={pay}
               busy="Sending…"
-              label={info.methods.length ? 'Pay now' : 'I have paid'}
-              done={info.methods.length ? 'Opening the payment page' : 'Payment sent for approval'}
+              label={info.methods.length ? 'Send payment prompt' : 'I have paid'}
+              done={info.methods.length ? 'Payment prompt sent — approve it on your phone' : 'Payment sent for approval'}
             >
               {info.methods.length ? (
                 <>
@@ -98,8 +122,8 @@ export default function Pay({ me, run, onClose }) {
                             value={method}
                             defaultChecked={index === 0}
                           />
-                          <span>{NAMES[method] || method}</span>
-                          <small>{method === 'pesapal' ? 'Secure checkout' : 'Mobile money'}</small>
+                          <span>GetPaid · MTN MoMo / Airtel Money</span>
+                          <small>Network detected from the phone number</small>
                         </label>
                       ))}
                     </div>
@@ -139,14 +163,14 @@ export default function Pay({ me, run, onClose }) {
             </Form>
           )}
 
-          {last && last.provider !== 'manual' && last.status !== 'paid' && me.plan === 'free' && (
+          {last && last.provider !== 'manual' && last.status !== 'succeeded' && me.plan === 'free' && (
             <div className="notice">
               <Icon name="receipt" />
               <span style={{ flex: 1 }}>
-                Last payment: <strong>{last.status}</strong>
-                {status ? ` — now ${status}` : ''}
+                Payment {last.status === 'pending' ? 'waiting for approval on your phone' : 'status'}:{' '}
+                <strong>{status || last.status}</strong>
               </span>
-              {last.status === 'pending' && (
+              {last.provider === 'getpaid' && last.status === 'pending' && (
                 <Act
                   className="btn sm ghost"
                   run={run}
@@ -165,8 +189,9 @@ export default function Pay({ me, run, onClose }) {
           )}
 
           <p className="faint" style={{ fontSize: '0.75rem' }}>
-            Upgrades are approved by our team, usually within a few hours. You keep every file you
-            already uploaded.
+            {info.configured
+              ? 'GetPaid-confirmed payments activate your upgrade automatically. You keep every file you already uploaded.'
+              : 'Manual payments are reviewed by the admin. You keep every file you already uploaded.'}
           </p>
         </div>
       )}

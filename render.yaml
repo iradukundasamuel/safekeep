@@ -17,3 +17,5 @@ services:
       - { key: DB_CA, sync: false }
       - { key: ADMIN_EMAIL, sync: false }
       - { key: ADMIN_PASSWORD, sync: false }
+      - { key: GETPAID_SECRET_KEY, sync: false }
+      - { key: GETPAID_WEBHOOK_SECRET, sync: false }

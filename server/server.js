@@ -46,7 +46,7 @@ if (E.ADMIN_EMAIL && E.ADMIN_PASSWORD && !(await q("SELECT id FROM users WHERE r
 
 const app = express();
 app.set('trust proxy', 1); // Render sits in front of the app
-app.use(express.json());
+app.use(express.json({ verify: (req, res, buffer) => { req.rawBody = Buffer.from(buffer); } }));
 app.use(express.static(path.join(HERE, '../client/dist')));
 app.use(helmet());
 app.use(cookieParser());
@@ -242,7 +242,7 @@ app.get('/api/admin', async (req, res) => {
   const s = await settings();
   const users = await q(`SELECT u.id,u.name,email,country,phone,plan,custom_mb,blocked,upgrade_requested,
     (SELECT CONCAT(IF(p.provider='manual', 'Says they paid ', CONCAT('Payment confirmed by ', p.provider, ' of ')), p.amount, ' RWF. Reference: ', p.ref)
-      FROM payments p WHERE p.user_id=u.id AND (p.provider='manual' OR p.status='paid') ORDER BY p.id DESC LIMIT 1) paid,
+      FROM payments p WHERE p.user_id=u.id AND (p.provider='manual' OR p.status='succeeded') ORDER BY p.id DESC LIMIT 1) paid,
     COALESCE(SUM(f.size),0) used, COUNT(f.id) count FROM users u LEFT JOIN files f ON f.user_id=u.id
     WHERE role='user' GROUP BY u.id ORDER BY upgrade_requested DESC, u.id DESC`);
   const [c] = await q('SELECT contact_phone, enabled FROM settings WHERE id=1');

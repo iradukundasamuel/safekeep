@@ -17,13 +17,6 @@ const TABS = [
   { id: 'account', label: 'Account', icon: 'user-gear' },
 ];
 
-const NAMES = { pesapal: 'Pesapal', mtn: 'MTN Mobile Money', airtel: 'Airtel Money' };
-const KEYS = {
-  pesapal: ['consumer_key', 'consumer_secret'],
-  mtn: ['subscription_key', 'api_user', 'api_key'],
-  airtel: ['client_id', 'client_secret'],
-};
-
 /* ---------- payments ---------- */
 
 function Payments({ run }) {
@@ -35,11 +28,6 @@ function Payments({ run }) {
     run(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const send = async (url, body) => {
-    await api(url, 'PUT', body);
-    await refresh();
-  };
 
   if (!info) return <p className="muted">Loading payment settings…</p>;
 
@@ -57,7 +45,10 @@ function Payments({ run }) {
             label="Save price"
             busy="Saving…"
             done="Price saved"
-            task={data => send('/admin/price', { price: Number(data.get('price')) })}
+            task={async data => {
+              await api('/admin/price', 'PUT', { price: Number(data.get('price')) });
+              await refresh();
+            }}
           >
             <label className="field">
               <span className="label">Upgrade price (RWF)</span>
@@ -75,73 +66,21 @@ function Payments({ run }) {
 
       <div className="card">
         <div className="card-head">
-          <h2>Mobile money gateways</h2>
+          <h2>GetPaid · MTN MoMo and Airtel Money</h2>
+          <span className={info.getpaidConfigured ? 'badge ok' : 'badge bad'}>
+            {info.getpaidConfigured ? `Connected · ${info.getpaidMode} mode` : 'Not configured'}
+          </span>
         </div>
         <div className="card-body">
           <p className="muted" style={{ fontSize: '0.875rem' }}>
-            {info.saved.length
-              ? 'Users pay through the services saved below.'
-              : `No keys saved, so users send money to ${info.number} and enter a transaction ID.`}
+            Add the GetPaid secret key as the server environment variable GETPAID_SECRET_KEY. Keys
+            are never entered or displayed in this dashboard. GetPaid detects the payer’s mobile
+            network from their Rwanda phone number. Configure a signed webhook at
+            /api/getpaid/webhook with GETPAID_WEBHOOK_SECRET for automatic confirmation; pending
+            payments are also checked when the user’s payment page is open.
           </p>
         </div>
       </div>
-
-      {Object.entries(KEYS).map(([name, fields]) => (
-        <div className="card" key={name}>
-          <div className="card-head">
-            <h2>{NAMES[name]}</h2>
-            {info.saved.includes(name) ? (
-              <span className="badge ok">
-                <Icon name="check" /> Keys saved
-              </span>
-            ) : (
-              <span className="badge">Not connected</span>
-            )}
-          </div>
-          <div className="card-body">
-            <Form
-              className="gateway"
-              run={run}
-              label="Save keys"
-              busy="Saving…"
-              done={`${NAMES[name]} keys saved`}
-              task={async (data, form) => {
-                await send('/admin/gateway/' + name, Object.fromEntries(data));
-                form.reset();
-              }}
-              after={
-                info.saved.includes(name) && (
-                  <Act
-                    className="btn danger sm"
-                    run={run}
-                    busy="Removing…"
-                    done={`${NAMES[name]} keys removed`}
-                    start={() => () => send('/admin/gateway/' + name, { remove: true })}
-                  >
-                    Remove keys
-                  </Act>
-                )
-              }
-            >
-              {fields.map(key => (
-                <label className="field" key={key}>
-                  <span className="label">{key.replaceAll('_', ' ')}</span>
-                  <input
-                    className="input"
-                    name={key}
-                    type="password"
-                    autoComplete="new-password"
-                    required
-                  />
-                </label>
-              ))}
-              <label className="check">
-                <input name="live" type="checkbox" /> Real payments (leave off for testing)
-              </label>
-            </Form>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

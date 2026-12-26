@@ -1,149 +1,156 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-const FIELDS = { pesapal: ['consumer_key', 'consumer_secret'], mtn: ['subscription_key', 'api_user', 'api_key'], airtel: ['client_id', 'client_secret'] };
+const API = 'https://api.getpaid.rw/api/v1';
+
+function validSignature(raw, header, secret) {
+  if (!raw || !header || !secret) return false;
+  const parts = new Map(header.split(',').map(part => part.trim().split('=', 2)));
+  const timestamp = parts.get('t'), signature = parts.get('v1');
+  if (!timestamp || !signature || !/^\d+$/.test(timestamp)) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+  const expected = createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest();
+  let actual;
+  try { actual = Buffer.from(signature, 'hex'); } catch { return false; }
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
 
 export default async function payments(app, q, fail, limiter) {
-  await q(`CREATE TABLE IF NOT EXISTS gateways(name VARCHAR(10) PRIMARY KEY, config TEXT NOT NULL)`);
+  // Remove legacy gateway credentials that were stored in plaintext.
+  await q('DROP TABLE IF EXISTS gateways');
   await q(`CREATE TABLE IF NOT EXISTS payments(id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, provider VARCHAR(10) NOT NULL,
     ref VARCHAR(80) NOT NULL, amount INT NOT NULL, status VARCHAR(10) NOT NULL DEFAULT 'pending', UNIQUE(provider,ref),
     FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE)`);
   try { await q('ALTER TABLE settings ADD price INT NOT NULL DEFAULT 5000'); }
   catch (e) { if (e.code !== 'ER_DUP_FIELDNAME') throw e; }
 
-  const config = async name => { const [g] = await q('SELECT config FROM gateways WHERE name=?', [name]); return g && JSON.parse(g.config); };
-  const call = async (url, { body, headers, method } = {}) => {
-    const r = await fetch(url, { method: method || (body ? 'POST' : 'GET'), body: body && JSON.stringify(body),
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers }, signal: AbortSignal.timeout(20000) });
-    const text = await r.text();
-    if (!r.ok) { console.error(url, r.status, text); throw fail(502, 'The payment service refused the request'); }
-    return text ? JSON.parse(text) : {};
+  const secret = () => String(process.env.GETPAID_SECRET_KEY || '').trim();
+  const mode = () => secret().startsWith('sk_test_') ? 'test' : secret().startsWith('sk_live_') ? 'live' : 'not configured';
+  const configured = () => mode() !== 'not configured';
+  const request = async (route, options = {}) => {
+    if (!configured()) throw fail(503, 'GetPaid is not configured. Please contact the administrator.');
+    let response;
+    try {
+      response = await fetch(API + route, {
+        method: options.method || 'GET',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${secret()}`,
+          ...options.headers,
+        },
+        body: options.body ? JSON.stringify(options.body) : undefined,
+        signal: AbortSignal.timeout(20000),
+      });
+    } catch {
+      throw fail(502, 'Could not reach GetPaid. Please try again.');
+    }
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = response.status === 401
+        ? 'GetPaid rejected the server key. Check the GETPAID_SECRET_KEY setting.'
+        : data.message || 'GetPaid could not process the payment. Please check the number and try again.';
+      throw fail(response.status === 422 ? 400 : 502, message);
+    }
+    return data;
   };
 
-  async function connect(name, c) {
-    if (name === 'pesapal') {
-      const base = c.live ? 'https://pay.pesapal.com/v3' : 'https://cybqa.pesapal.com/pesapalv3';
-      const t = await call(base + '/api/Auth/RequestToken', { body: { consumer_key: c.consumer_key, consumer_secret: c.consumer_secret } });
-      if (!t.token) throw fail(502, 'Pesapal keys were not accepted');
-      return { base, headers: { Authorization: 'Bearer ' + t.token } };
+  const activate = async (payment, state) => {
+    if (state === 'succeeded') {
+      await q("UPDATE payments SET status='succeeded' WHERE id=?", [payment.id]);
+      await q("UPDATE users SET plan='pro', upgrade_requested=0 WHERE id=?", [payment.user_id]);
+    } else if (state === 'failed') {
+      await q("UPDATE payments SET status='failed' WHERE id=? AND status='pending'", [payment.id]);
     }
-    if (name === 'mtn') {
-      const base = c.live ? 'https://proxy.momoapi.mtn.com' : 'https://sandbox.momodeveloper.mtn.com';
-      const key = { 'Ocp-Apim-Subscription-Key': c.subscription_key };
-      const t = await call(base + '/collection/token/', { method: 'POST',
-        headers: { ...key, Authorization: 'Basic ' + Buffer.from(`${c.api_user}:${c.api_key}`).toString('base64') } });
-      return { base, headers: { ...key, Authorization: 'Bearer ' + t.access_token, 'X-Target-Environment': c.live ? 'mtnrwanda' : 'sandbox' } };
-    }
-    const base = c.live ? 'https://openapi.airtel.africa' : 'https://openapiuat.airtel.africa';
-    const t = await call(base + '/auth/oauth2/token', { body: { client_id: c.client_id, client_secret: c.client_secret, grant_type: 'client_credentials' } });
-    return { base, headers: { Authorization: 'Bearer ' + t.access_token, 'X-Country': 'RW', 'X-Currency': 'RWF' } };
-  }
+    return state;
+  };
 
-  // asks the provider directly, so a user cannot fake a successful payment
-  async function check(p) {
-    if (p.status !== 'pending' || p.provider === 'manual') return p.status;
-    const c = await config(p.provider);
-    if (!c) return p.status;
-    const g = await connect(p.provider, c);
-    let status = 'pending';
-    if (p.provider === 'pesapal') {
-      const r = await call(`${g.base}/api/Transactions/GetTransactionStatus?orderTrackingId=${encodeURIComponent(p.ref)}`, g);
-      const s = r.payment_status_description?.toUpperCase();
-      if (s === 'COMPLETED' && Number(r.amount) >= p.amount && r.currency === 'RWF') status = 'paid';
-      else if (s === 'FAILED') status = 'failed';
-    } else if (p.provider === 'mtn') {
-      const r = await call(`${g.base}/collection/v1_0/requesttopay/${p.ref}`, g);
-      status = { SUCCESSFUL: 'paid', FAILED: 'failed' }[r.status] || 'pending';
-    } else {
-      const r = await call(`${g.base}/standard/v1/payments/${p.ref}`, g);
-      status = { TS: 'paid', TF: 'failed' }[r.data?.transaction?.status] || 'pending';
+  const verifiedStatus = async payment => {
+    if (payment.status !== 'pending' || payment.provider !== 'getpaid') return payment.status;
+    const remote = await request(`/payments/${encodeURIComponent(payment.ref)}`);
+    if (remote.status === 'succeeded') {
+      if (Number(remote.amount) !== Number(payment.amount) || !['mtn', 'airtel'].includes(remote.method)) {
+        throw fail(502, 'GetPaid payment details did not match this order.');
+      }
+      return activate(payment, 'succeeded');
     }
-    if (status !== 'pending') await q("UPDATE payments SET status=? WHERE id=? AND status='pending'", [status, p.id]);
-    if (status === 'paid') await q("UPDATE users SET upgrade_requested=1 WHERE id=? AND plan='free'", [p.user_id]);
-    return status;
-  }
+    if (remote.status === 'failed') return activate(payment, 'failed');
+    return 'pending';
+  };
 
-  async function start(name, c, user, amount, phone) {
-    const g = await connect(name, c), id = randomUUID();
-    const msisdn = phone.replace(/\D/g, '').replace(/^0/, '250');
-    if (name === 'pesapal') {
-      const app_url = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:5173';
-      const ipn = await call(g.base + '/api/URLSetup/RegisterIPN', { headers: g.headers,
-        body: { url: app_url + '/api/pesapal/ipn', ipn_notification_type: 'GET' } });
-      const r = await call(g.base + '/api/Transactions/SubmitOrderRequest', { headers: g.headers, body: {
-        id, currency: 'RWF', amount, description: 'SafeKeep upgrade', callback_url: app_url, notification_id: ipn.ipn_id,
-        billing_address: { email_address: user.email, phone_number: msisdn } } });
-      if (!r.redirect_url) throw fail(502, 'Pesapal did not return a payment page');
-      return { ref: r.order_tracking_id, url: r.redirect_url };
+  const open = () => app.post('/api/getpaid/webhook', async (req, res) => {
+    const signingSecret = String(process.env.GETPAID_WEBHOOK_SECRET || '').trim();
+    const raw = req.rawBody?.toString();
+    if (!validSignature(raw, req.get('GetPaid-Signature'), signingSecret)) {
+      return res.status(400).json({ error: 'Invalid webhook signature' });
     }
-    if (name === 'mtn') {
-      await call(g.base + '/collection/v1_0/requesttopay', { headers: { ...g.headers, 'X-Reference-Id': id }, body: {
-        amount: String(amount), currency: c.live ? 'RWF' : 'EUR', externalId: id,
-        payer: { partyIdType: 'MSISDN', partyId: msisdn }, payerMessage: 'SafeKeep upgrade', payeeNote: 'SafeKeep upgrade' } });
-    } else {
-      const short = id.replace(/-/g, '');
-      const r = await call(g.base + '/merchant/v1/payments/', { headers: g.headers, body: { reference: 'SafeKeep upgrade',
-        subscriber: { country: 'RW', currency: 'RWF', msisdn: msisdn.replace(/^250/, '') },
-        transaction: { amount, country: 'RW', currency: 'RWF', id: short } } });
-      if (r.status?.success === false) throw fail(502, r.status.message || 'Airtel refused the payment');
-      return { ref: short };
+    const event = req.body;
+    const remote = event?.data?.object;
+    if (['payment.succeeded', 'payment.failed'].includes(event?.type) && remote?.id) {
+      const [payment] = await q("SELECT * FROM payments WHERE provider='getpaid' AND ref=?", [remote.id]);
+      if (payment) {
+        if (event.type === 'payment.succeeded' && Number(remote.amount) !== Number(payment.amount)) {
+          return res.status(400).json({ error: 'Payment amount mismatch' });
+        }
+        await activate(payment, event.type === 'payment.succeeded' ? 'succeeded' : 'failed');
+      }
     }
-    return { ref: id };
-  }
-
-  // call before the sign-in check: Pesapal has no user token
-  const open = () => app.get('/api/pesapal/ipn', async (req, res) => {
-    const { OrderTrackingId, OrderMerchantReference, OrderNotificationType } = req.query;
-    const [p] = await q("SELECT * FROM payments WHERE provider='pesapal' AND ref=?", [String(OrderTrackingId)]);
-    if (p) await check(p);
-    res.json({ orderNotificationType: OrderNotificationType, orderTrackingId: OrderTrackingId, orderMerchantReference: OrderMerchantReference, status: 200 });
+    res.sendStatus(200);
   });
 
   const secure = () => {
     const info = async () => (await q('SELECT price, contact_phone AS number FROM settings WHERE id=1'))[0];
-    const saved = async () => (await q('SELECT name FROM gateways')).map(g => g.name);
     app.get('/api/pay', async (req, res) => {
       const [last] = await q('SELECT id,provider,status FROM payments WHERE user_id=? ORDER BY id DESC LIMIT 1', [req.user.id]);
-      res.json({ ...await info(), methods: await saved(), last });
+      res.json({ ...await info(), methods: configured() ? ['getpaid'] : [], configured: configured(), last });
     });
     app.post('/api/pay', limiter, async (req, res) => {
       const { method, phone = '', txn = '' } = req.body;
       if (req.user.plan !== 'free') throw fail(400, 'You already have the upgrade plan');
-      if (req.user.upgrade_requested) throw fail(400, 'Your payment is already waiting for admin approval');
-      const { price } = await info(), methods = await saved();
-      if (!methods.length) {
+      if (req.user.upgrade_requested && configured()) throw fail(400, 'A payment is already waiting for admin approval');
+      const { price } = await info();
+      if (!configured()) {
         if (!/^[\w.-]{5,60}$/.test(txn)) throw fail(400, 'Enter the transaction ID from your payment message');
         try { await q("INSERT INTO payments(user_id,provider,ref,amount) VALUES(?,'manual',?,?)", [req.user.id, txn, price]); }
         catch (e) { throw e.code === 'ER_DUP_ENTRY' ? fail(409, 'That transaction ID was already used') : e; }
         await q('UPDATE users SET upgrade_requested=1 WHERE id=?', [req.user.id]);
         return res.json({});
       }
-      if (!methods.includes(method)) throw fail(400, 'Choose a payment method');
-      if (!/^\+?[\d\s-]{9,20}$/.test(phone)) throw fail(400, 'Enter the phone number that will pay');
-      const { ref, url } = await start(method, await config(method), req.user, price, phone);
-      await q('INSERT INTO payments(user_id,provider,ref,amount) VALUES(?,?,?,?)', [req.user.id, method, ref, price]);
-      res.json({ url });
+      if (method !== 'getpaid') throw fail(400, 'Choose GetPaid to pay with MTN or Airtel Money');
+      let digits = String(phone).replace(/\D/g, '');
+      if (digits.startsWith('0')) digits = '250' + digits.slice(1);
+      if (!/^250(72|73|78|79)\d{7}$/.test(digits)) {
+        throw fail(400, 'Enter a valid Rwanda MTN (078/079) or Airtel (072/073) number');
+      }
+      const normalizedPhone = '+' + digits;
+      const idempotencyKey = randomUUID();
+      const remote = await request('/payments', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: {
+          amount: Number(price),
+          phone: normalizedPhone,
+          description: 'SafeKeep storage upgrade',
+          customer: { name: req.user.name || undefined, email: req.user.email },
+          metadata: { userId: String(req.user.id), purpose: 'storage-upgrade' },
+        },
+      });
+      if (!remote.id) throw fail(502, 'GetPaid did not return a payment reference.');
+      await q("INSERT INTO payments(user_id,provider,ref,amount,status) VALUES(?,'getpaid',?,?,?)",
+        [req.user.id, remote.id, price, remote.status === 'failed' ? 'failed' : 'pending']);
+      res.json({ status: remote.status === 'failed' ? 'failed' : 'pending' });
     });
     app.post('/api/pay/:id/check', async (req, res) => {
       const [p] = await q('SELECT * FROM payments WHERE id=? AND user_id=?', [req.params.id, req.user.id]);
       if (!p) throw fail(404, 'Payment not found');
-      res.json({ status: await check(p) });
+      res.json({ status: await verifiedStatus(p) });
     });
     const admin = (req, res, next) => { if (req.user.role !== 'admin') throw fail(403, 'Admins only'); next(); };
-    app.get('/api/admin/pay', admin, async (req, res) => res.json({ ...await info(), saved: await saved() }));
+    app.get('/api/admin/pay', admin, async (req, res) => res.json({
+      ...await info(), getpaidConfigured: configured(), getpaidMode: mode(),
+    }));
     app.put('/api/admin/price', admin, async (req, res) => {
       if (!Number.isInteger(req.body.price) || req.body.price < 100) throw fail(400, 'Enter a price of at least 100 RWF');
       await q('UPDATE settings SET price=? WHERE id=1', [req.body.price]);
-      res.json({});
-    });
-    app.put('/api/admin/gateway/:name', admin, async (req, res) => {
-      const { name } = req.params, fields = FIELDS[name];
-      if (!fields) throw fail(404, 'Unknown payment service');
-      if (req.body.remove) await q('DELETE FROM gateways WHERE name=?', [name]);
-      else {
-        if (!fields.every(f => String(req.body[f] || '').trim())) throw fail(400, 'Fill in every key');
-        const data = JSON.stringify({ ...Object.fromEntries(fields.map(f => [f, req.body[f].trim()])), live: !!req.body.live });
-        await q('INSERT INTO gateways VALUES(?,?) ON DUPLICATE KEY UPDATE config=?', [name, data, data]);
-      }
       res.json({});
     });
   };
