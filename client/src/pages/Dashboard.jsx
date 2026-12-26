@@ -21,6 +21,7 @@ export default function Dashboard({ me, run }) {
   const [view, setView] = useState(null);
   const [paying, setPaying] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [over, setOver] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -116,12 +117,19 @@ export default function Dashboard({ me, run }) {
     }
 
     setUploading(true);
+    setCancelling(false);
     const controller = (cancel.current = new AbortController());
     let cancelled = false;
 
     try {
-      const prepared = await Promise.all(picked.map(shrink));
-      if (controller.signal.aborted) {
+      const prepared = await Promise.race([
+        Promise.all(picked.map(shrink)),
+        new Promise(resolve => {
+          if (controller.signal.aborted) resolve(null);
+          else controller.signal.addEventListener('abort', () => resolve(null), { once: true });
+        }),
+      ]);
+      if (!prepared) {
         await run(async () => {}, 'Upload cancelled');
         return;
       }
@@ -157,6 +165,7 @@ export default function Dashboard({ me, run }) {
       );
     } finally {
       setUploading(false);
+      setCancelling(false);
       if (cancel.current === controller) cancel.current = null;
     }
   };
@@ -226,9 +235,15 @@ export default function Dashboard({ me, run }) {
             <button
               type="button"
               className="btn danger sm"
-              onClick={() => cancel.current?.abort()}
+              disabled={cancelling}
+              onClick={() => {
+                setCancelling(true);
+                cancel.current?.abort();
+              }}
+              aria-label="Cancel file upload"
             >
-              <Icon name="xmark" /> Cancel upload
+              <Icon name={cancelling ? 'spinner' : 'xmark'} spin={cancelling} />
+              {cancelling ? 'Cancelling…' : 'Cancel upload'}
             </button>
           )}
 

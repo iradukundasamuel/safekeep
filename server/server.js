@@ -168,6 +168,10 @@ app.post('/api/files', async (req, res, next) => {
     limits: { fileSize: uploadLimit, files: 20, parts: 25 }
   }).array('files', 20);
   upload(req, res, e => {
+    if (req.aborted || res.destroyed) {
+      (req.files || []).forEach(f => existsSync(f.path) && unlinkSync(f.path));
+      return;
+    }
     if (e?.code === 'LIMIT_FILE_SIZE') {
       return next(fail(413, uploadLimit < MAX_FILE_MB * MB
         ? 'A file is larger than your remaining storage space'
@@ -178,6 +182,10 @@ app.post('/api/files', async (req, res, next) => {
   });
 }, async (req, res) => {
   const files = req.files || [];
+  if (req.aborted || res.destroyed) {
+    files.forEach(f => existsSync(f.path) && unlinkSync(f.path));
+    return;
+  }
   if (!files.length) throw fail(400, 'Choose at least one file');
   const total = files.reduce((n, f) => n + f.size, 0);
   if (total > MAX_FILE_MB * MB) {
@@ -201,6 +209,7 @@ app.post('/api/files', async (req, res, next) => {
       const stored = path.relative(FILE_ROOT, f.path).replace(/\\/g, '/');
       await c.query('INSERT INTO files(user_id,name,`stored`,size) VALUES(?,?,?,?)', [req.user.id, name, stored, f.size]);
     }
+    if (req.aborted || res.destroyed) throw fail(499, 'Upload cancelled');
     await c.commit();
     res.json({ ok: true, count: files.length });
   } catch (e) {
