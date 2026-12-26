@@ -10,8 +10,19 @@ const NAMES = { pesapal: 'Pesapal', mtn: 'MTN Mobile Money', airtel: 'Airtel Mon
 export default function Pay({ me, run, onClose }) {
   const [info, setInfo] = useState(null);
   const [status, setStatus] = useState('');
+  const [loadError, setLoadError] = useState('');
 
-  const refresh = () => api('/pay').then(setInfo);
+  const refresh = async () => {
+    setLoadError('');
+    try {
+      const paymentInfo = await api('/pay');
+      setInfo({ ...paymentInfo, methods: Array.isArray(paymentInfo.methods) ? paymentInfo.methods : [] });
+      return paymentInfo;
+    } catch (error) {
+      setLoadError(error.message || 'Could not load payment options. Please try again.');
+      throw error;
+    }
+  };
 
   useEffect(() => {
     run(refresh);
@@ -29,7 +40,19 @@ export default function Pay({ me, run, onClose }) {
   return (
     <Modal open onClose={onClose} title="Upgrade your space">
       {!info ? (
-        <p className="muted">Loading payment options…</p>
+        loadError ? (
+          <div className="stack">
+            <p className="notice bad" role="alert">
+              <Icon name="circle-exclamation" />
+              <span>{loadError}</span>
+            </p>
+            <button type="button" className="btn" onClick={() => run(refresh)}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="muted">Loading payment options…</p>
+        )
       ) : (
         <div className="stack" style={{ gap: '1.15rem' }}>
           <div className="pay-summary">
@@ -76,7 +99,7 @@ export default function Pay({ me, run, onClose }) {
                             defaultChecked={index === 0}
                           />
                           <span>{NAMES[method] || method}</span>
-                          <small>Mobile money</small>
+                          <small>{method === 'pesapal' ? 'Secure checkout' : 'Mobile money'}</small>
                         </label>
                       ))}
                     </div>

@@ -114,7 +114,6 @@ app.get('/api/contact', async (req, res) => {
 
 const pay = await payments(app, q, fail, slow);
 pay.open();
-pay.secure();
 
 app.use('/api', async (req, res, next) => {
   let id, v;
@@ -128,6 +127,9 @@ app.use('/api', async (req, res, next) => {
   if (req.user.role !== 'admin' && !await enabled()) throw fail(503, OFF);
   next();
 });
+
+// These routes need req.user, so register them after the authentication middleware.
+pay.secure();
 
 app.get('/api/me', async (req, res) => {
   const s = await settings();
