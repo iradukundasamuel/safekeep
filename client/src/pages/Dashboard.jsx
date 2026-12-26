@@ -106,31 +106,59 @@ export default function Dashboard({ me, run }) {
       return;
     }
 
+    const limitBytes = Number(me.limit) * 1024 * 1024;
+    const available = Math.max(0, limitBytes - Number(me.used || 0));
+    if (!available) {
+      await run(async () => {
+        throw new Error('Your storage is full. Delete files or ask the admin for more space.');
+      });
+      return;
+    }
+
     setUploading(true);
     const controller = (cancel.current = new AbortController());
     let cancelled = false;
 
-    const data = new FormData();
-    for (const file of picked) data.append('files', await shrink(file));
+    try {
+      const prepared = await Promise.all(picked.map(shrink));
+      if (controller.signal.aborted) {
+        await run(async () => {}, 'Upload cancelled');
+        return;
+      }
 
-    await run(
-      async () => {
-        try {
-          await api('/files', 'POST', data, controller.signal);
-        } catch (err) {
-          if (err.name !== 'AbortError') throw err;
-          cancelled = true;
-        }
-      },
-      () =>
-        cancelled
-          ? 'Upload cancelled'
-          : picked.length > 1
-            ? `${picked.length} files uploaded`
-            : `${picked[0].name} uploaded`,
-    );
+      const uploadTotal = prepared.reduce((n, file) => n + file.size, 0);
+      if (uploadTotal > available) {
+        await run(async () => {
+          throw new Error(
+            `These files need ${size(uploadTotal)}, but only ${size(available)} of storage is left.`,
+          );
+        });
+        return;
+      }
 
-    setUploading(false);
+      const data = new FormData();
+      prepared.forEach(file => data.append('files', file));
+
+      await run(
+        async () => {
+          try {
+            await api('/files', 'POST', data, controller.signal);
+          } catch (err) {
+            if (err.name !== 'AbortError') throw err;
+            cancelled = true;
+          }
+        },
+        () =>
+          cancelled
+            ? 'Upload cancelled'
+            : picked.length > 1
+              ? `${picked.length} files uploaded`
+              : `${picked[0].name} uploaded`,
+      );
+    } finally {
+      setUploading(false);
+      if (cancel.current === controller) cancel.current = null;
+    }
   };
 
   const canUpgrade = me.plan === 'free' && me.role !== 'admin';
@@ -164,7 +192,7 @@ export default function Dashboard({ me, run }) {
 
       <div className="dash-grid">
         <aside className="rail">
-          <StorageMeter used={me.used} limit={me.limit} />
+          <StorageMeter used={me.used} limit={Number(me.limit) * 1024 * 1024} />
 
           <label
             className={over ? 'upload over' : 'upload'}

@@ -231,7 +231,7 @@ function UserRow({ user, run, onSet, onDelete }) {
           busy="Deleting…"
           done={`${user.email} deleted`}
           start={() =>
-            window.confirm(`Delete ${user.email} and all their files?`) && onDelete(user)
+            window.confirm(`Delete ${user.email} and all their files?`) && onDelete
           }
         >
           Delete
@@ -468,6 +468,9 @@ export default function Admin({ me, data, run, error, onSignOut }) {
                       name="free"
                       type="number"
                       min="1"
+                      max="10000"
+                      step="1"
+                      required
                       defaultValue={data.settings.free_mb}
                     />
                   </label>
@@ -478,6 +481,9 @@ export default function Admin({ me, data, run, error, onSignOut }) {
                       name="pro"
                       type="number"
                       min="1"
+                      max="10000"
+                      step="1"
+                      required
                       defaultValue={data.settings.pro_mb}
                     />
                   </label>

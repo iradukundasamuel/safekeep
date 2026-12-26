@@ -154,6 +154,8 @@ const MAX_FILE_MB = 5;
 app.post('/api/files', async (req, res, next) => {
   const max = Math.min(limitMb(req.user, await settings()) * MB - await used(req.user.id), MAX_FILE_MB * MB);
   if (max <= 0) throw fail(413, 'Your storage is full');
+  req.uploadMaxBytes = max;
+  const uploadLimit = Math.min(max, MAX_FILE_MB * MB);
   const dir = path.join(FILE_ROOT, String(req.user.id));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const upload = multer({
@@ -161,11 +163,17 @@ app.post('/api/files', async (req, res, next) => {
       destination: dir,
       filename: (req, file, cb) => cb(null, `${Date.now()}-${randomBytes(16).toString('hex')}`)
     }),
-    limits: { fileSize: MAX_FILE_MB * MB, files: 20, parts: 25 }
+    limits: { fileSize: uploadLimit, files: 20, parts: 25 }
   }).array('files', 20);
-  upload(req, res, e => next(e?.code === 'LIMIT_FILE_SIZE'
-    ? fail(413, `The files are too big. You can upload up to ${(MAX_FILE_MB).toFixed(0)} MB at a time`)
-    : e));
+  upload(req, res, e => {
+    if (e?.code === 'LIMIT_FILE_SIZE') {
+      return next(fail(413, uploadLimit < MAX_FILE_MB * MB
+        ? 'A file is larger than your remaining storage space'
+        : 'The files are too big. You can upload up to 5 MB at a time'));
+    }
+    if (e instanceof multer.MulterError) return next(fail(413, 'Too many files in this upload'));
+    next(e);
+  });
 }, async (req, res) => {
   const files = req.files || [];
   if (!files.length) throw fail(400, 'Choose at least one file');
@@ -173,6 +181,10 @@ app.post('/api/files', async (req, res, next) => {
   if (total > MAX_FILE_MB * MB) {
     files.forEach(f => existsSync(f.path) && unlinkSync(f.path));
     throw fail(413, 'The files are too big. You can upload up to 5 MB at a time');
+  }
+  if (total > req.uploadMaxBytes) {
+    files.forEach(f => existsSync(f.path) && unlinkSync(f.path));
+    throw fail(413, 'Not enough space for these files');
   }
   const c = await db.getConnection();
   try {
