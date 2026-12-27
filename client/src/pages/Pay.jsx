@@ -34,6 +34,8 @@ export default function Pay({ me, run, onClose }) {
     else {
       setStatus(result.status || 'pending');
       await refresh();
+      // Stops the "prompt sent" message from showing for a rejected request.
+      if (result.status === 'failed') throw new Error('The payment failed. Check the number and try again.');
     }
   };
 
@@ -107,7 +109,7 @@ export default function Pay({ me, run, onClose }) {
               task={pay}
               busy="Sending…"
               label={info.methods.length ? 'Send payment prompt' : 'I have paid'}
-              done={info.methods.length ? 'Payment prompt sent — approve it on your phone' : 'Payment sent for approval'}
+              done={info.methods.length ? 'Prompt sent. Enter your PIN on your phone to confirm.' : 'Payment sent for approval'}
             >
               {info.methods.length ? (
                 <>
@@ -138,6 +140,13 @@ export default function Pay({ me, run, onClose }) {
                       required
                     />
                   </label>
+                  <p className="notice">
+                    <Icon name="circle-info" />
+                    <span>
+                      A payment prompt will appear on this phone. Enter your mobile money PIN there to
+                      confirm. SafeKeep never asks for your PIN.
+                    </span>
+                  </p>
                 </>
               ) : (
                 <>
@@ -167,7 +176,7 @@ export default function Pay({ me, run, onClose }) {
             <div className="notice">
               <Icon name="receipt" />
               <span style={{ flex: 1 }}>
-                Payment {last.status === 'pending' ? 'waiting for approval on your phone' : 'status'}:{' '}
+                Payment {last.status === 'pending' ? 'waiting for your PIN on your phone' : 'status'}:{' '}
                 <strong>{status || last.status}</strong>
               </span>
               {last.provider === 'getpaid' && last.status === 'pending' && (

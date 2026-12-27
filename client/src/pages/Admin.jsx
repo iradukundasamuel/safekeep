@@ -10,6 +10,7 @@ const TABS = [
   { id: 'documents', label: 'My documents', icon: 'folder-open' },
   { id: 'users', label: 'Users', icon: 'users' },
   { id: 'requests', label: 'Upgrade requests', icon: 'circle-up' },
+  { id: 'upgraded', label: 'Upgraded users', icon: 'circle-check' },
   { id: 'limits', label: 'Storage limits', icon: 'hard-drive' },
   { id: 'payments', label: 'Payments', icon: 'credit-card' },
   { id: 'contact', label: 'Contact number', icon: 'phone' },
@@ -87,7 +88,14 @@ function Payments({ run }) {
 
 /* ---------- users ---------- */
 
-function UserRow({ user, run, onSet, onDelete }) {
+function upgradeNote({ upgrade }) {
+  if (!upgrade) return 'Upgraded by admin · no payment on record';
+  const via = upgrade.provider === 'manual' ? 'Manual payment' : 'Paid with GetPaid';
+  const date = upgrade.paid_at ? new Date(upgrade.paid_at).toLocaleDateString() : 'date not recorded';
+  return `${via} · ${money(upgrade.amount)} · ${date} · Ref ${upgrade.ref}`;
+}
+
+function UserRow({ user, run, onSet, onDelete, showUpgrade }) {
   return (
     <div className="user-row">
       <span className="avatar">{initials(user.name || user.email)}</span>
@@ -98,7 +106,7 @@ function UserRow({ user, run, onSet, onDelete }) {
           {user.country}, {user.phone} · {user.count} files · {size(user.used)} of {user.limit} MB ·{' '}
           {user.plan} plan
         </span>
-        {user.paid ? <span>{user.paid}</span> : null}
+        {showUpgrade ? <span>{upgradeNote(user)}</span> : user.paid ? <span>{user.paid}</span> : null}
       </div>
 
       <div className="user-actions">
@@ -196,6 +204,7 @@ export default function Admin({ me, data, run, error, onSignOut }) {
   }, [menu]);
 
   const waiting = data.users.filter(user => user.upgrade_requested);
+  const upgraded = data.users.filter(user => user.plan === 'pro');
   const totalUsed = data.users.reduce((n, user) => n + Number(user.used || 0), 0);
   const totalFiles = data.users.reduce((n, user) => n + Number(user.count || 0), 0);
 
@@ -262,6 +271,7 @@ export default function Admin({ me, data, run, error, onSignOut }) {
               {tab === 'documents' && 'Your own files, kept the same way as everyone else.'}
               {tab === 'users' && `${data.users.length} accounts in total.`}
               {tab === 'requests' && `${waiting.length} waiting for approval.`}
+              {tab === 'upgraded' && `${upgraded.length} on the upgrade plan.`}
               {tab === 'limits' && 'Default space for each plan.'}
               {tab === 'payments' && 'Price and mobile money connections.'}
               {tab === 'contact' && 'The number users see on the contact page.'}
@@ -290,7 +300,7 @@ export default function Admin({ me, data, run, error, onSignOut }) {
                 </span>
                 <span className="stat-value">{data.users.length}</span>
                 <span className="stat-note">
-                  {data.users.filter(user => user.plan === 'pro').length} on the upgrade plan
+                  {upgraded.length} on the upgrade plan
                 </span>
               </div>
               <div className="stat">
@@ -373,6 +383,37 @@ export default function Admin({ me, data, run, error, onSignOut }) {
                 ) : (
                   <p className="muted" style={{ padding: '1.25rem', fontSize: '0.875rem' }}>
                     No upgrade requests right now.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {tab === 'upgraded' && (
+          <div className="admin-section wide">
+            <div className="card">
+              <div className="card-head">
+                <h2>Upgraded users</h2>
+                <span className="badge">{upgraded.length}</span>
+              </div>
+              <div className="card-body" style={{ padding: 0 }}>
+                {upgraded.length ? (
+                  <div className="user-list">
+                    {upgraded.map(user => (
+                      <UserRow
+                        key={user.id}
+                        user={user}
+                        run={run}
+                        onSet={set}
+                        onDelete={remove(user)}
+                        showUpgrade
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted" style={{ padding: '1.25rem', fontSize: '0.875rem' }}>
+                    No one has upgraded yet.
                   </p>
                 )}
               </div>

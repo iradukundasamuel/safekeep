@@ -239,6 +239,7 @@ app.delete('/api/files/:id', async (req, res) => {
 });
 app.use('/api/admin', (req, res, next) => { if (req.user.role !== 'admin') throw fail(403, 'Admins only'); next(); });
 app.get('/api/admin', async (req, res) => {
+  await pay.sync();
   const s = await settings();
   const users = await q(`SELECT u.id,u.name,email,country,phone,plan,custom_mb,blocked,upgrade_requested,
     (SELECT CONCAT(IF(p.provider='manual', 'Says they paid ', CONCAT('Payment confirmed by ', p.provider, ' of ')), p.amount, ' RWF. Reference: ', p.ref)
@@ -246,7 +247,12 @@ app.get('/api/admin', async (req, res) => {
     COALESCE(SUM(f.size),0) used, COUNT(f.id) count FROM users u LEFT JOIN files f ON f.user_id=u.id
     WHERE role='user' GROUP BY u.id ORDER BY upgrade_requested DESC, u.id DESC`);
   const [c] = await q('SELECT contact_phone, enabled FROM settings WHERE id=1');
-  res.json({ settings: { ...s, ...c }, users: users.map(u => ({ ...u, used: Number(u.used), limit: limitMb(u, s) })) });
+  // The payment behind each upgrade. Confirmed payments sort last, so they win.
+  const paid = await q(`SELECT user_id, provider, amount, ref, paid_at FROM payments
+    WHERE status='succeeded' OR (provider='manual' AND status='pending') ORDER BY status='succeeded', id`);
+  const upgrades = new Map(paid.map(p => [p.user_id, p]));
+  res.json({ settings: { ...s, ...c }, users: users.map(u => ({ ...u, used: Number(u.used), limit: limitMb(u, s),
+    upgrade: u.plan === 'pro' ? upgrades.get(u.id) || null : null })) });
 });
 app.put('/api/admin/account', slow, async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase();
@@ -283,6 +289,12 @@ app.put('/api/admin/users/:id', async (req, res) => {
   if (!['free', 'pro'].includes(n.plan) || (n.custom_mb !== null && !validMb(n.custom_mb))) throw fail(400, 'Invalid plan or MB value');
   await q('UPDATE users SET plan=?, custom_mb=?, blocked=?, upgrade_requested=? WHERE id=?',
     [n.plan, n.custom_mb, !!n.blocked, !!n.upgrade_requested, u.id]);
+  if (u.upgrade_requested && !n.upgrade_requested) {
+    // Record the admin's decision on the manual payment: approved or declined.
+    await q(`UPDATE payments SET status=?, paid_at=IF(?='succeeded', NOW(), NULL)
+      WHERE user_id=? AND provider='manual' AND status='pending'`,
+      [...Array(2).fill(n.plan === 'pro' ? 'succeeded' : 'failed'), u.id]);
+  }
   res.json({ ok: true });
 });
 app.delete('/api/admin/users/:id', async (req, res) => {

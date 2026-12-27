@@ -23,6 +23,11 @@ export default async function payments(app, q, fail, limiter) {
   try { await q('ALTER TABLE settings ADD price INT NOT NULL DEFAULT 5000'); }
   catch (e) { if (e.code !== 'ER_DUP_FIELDNAME') throw e; }
 
+  for (const column of ['created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP', 'paid_at TIMESTAMP NULL DEFAULT NULL']) {
+    try { await q(`ALTER TABLE payments ADD ${column}`); }
+    catch (e) { if (e.code !== 'ER_DUP_FIELDNAME') throw e; }
+  }
+
   const secret = () => String(process.env.GETPAID_SECRET_KEY || '').trim();
   const mode = () => secret().startsWith('sk_test_') ? 'test' : secret().startsWith('sk_live_') ? 'live' : 'not configured';
   const configured = () => mode() !== 'not configured';
@@ -56,8 +61,11 @@ export default async function payments(app, q, fail, limiter) {
 
   const activate = async (payment, state) => {
     if (state === 'succeeded') {
-      await q("UPDATE payments SET status='succeeded' WHERE id=?", [payment.id]);
-      await q("UPDATE users SET plan='pro', upgrade_requested=0 WHERE id=?", [payment.user_id]);
+      // A repeated webhook must not upgrade a user the admin has since moved back to free.
+      if (payment.status !== 'succeeded') {
+        await q("UPDATE users SET plan='pro', upgrade_requested=0 WHERE id=?", [payment.user_id]);
+        await q("UPDATE payments SET status='succeeded', paid_at=NOW() WHERE id=?", [payment.id]);
+      }
     } else if (state === 'failed') {
       await q("UPDATE payments SET status='failed' WHERE id=? AND status='pending'", [payment.id]);
     }
@@ -75,6 +83,14 @@ export default async function payments(app, q, fail, limiter) {
     }
     if (remote.status === 'failed') return activate(payment, 'failed');
     return 'pending';
+  };
+
+  // Confirms recent prompts even if the webhook is missing and the payer closed the page.
+  const sync = async () => {
+    if (!configured()) return;
+    const waiting = await q(`SELECT * FROM payments WHERE provider='getpaid' AND status='pending'
+      AND created_at > NOW() - INTERVAL 1 DAY ORDER BY id DESC LIMIT 5`);
+    await Promise.allSettled(waiting.map(verifiedStatus));
   };
 
   const open = () => app.post('/api/getpaid/webhook', async (req, res) => {
@@ -122,6 +138,14 @@ export default async function payments(app, q, fail, limiter) {
         throw fail(400, 'Enter a valid Rwanda MTN (078/079) or Airtel (072/073) number');
       }
       const normalizedPhone = '+' + digits;
+      // Do not send a second prompt (and risk a double charge) while one is still open.
+      const [open] = await q(`SELECT * FROM payments WHERE user_id=? AND provider='getpaid' AND status='pending'
+        AND created_at > NOW() - INTERVAL 3 MINUTE ORDER BY id DESC LIMIT 1`, [req.user.id]);
+      if (open) {
+        const state = await verifiedStatus(open);
+        if (state === 'succeeded') return res.json({ status: state });
+        if (state === 'pending') throw fail(409, 'A prompt is already waiting. Approve it on your phone, or try again in 3 minutes.');
+      }
       const idempotencyKey = randomUUID();
       const remote = await request('/payments', {
         method: 'POST',
@@ -154,5 +178,5 @@ export default async function payments(app, q, fail, limiter) {
       res.json({});
     });
   };
-  return { open, secure };
+  return { open, secure, sync };
 }
